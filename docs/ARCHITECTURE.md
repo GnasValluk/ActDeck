@@ -39,11 +39,15 @@ FFI ──Play/Stop/Retain/FadeOutAll──▶ audio thread ──▶ cpal
 - `Retain` dừng các voice không còn trong `Engine::playing_ids()`.
 - PANIC gửi `FadeOutAll` theo `panic_fade_sec`; lúc panic đang bật thì FFI không
   `Retain` để fade không bị cắt.
-- Duration thật lấy từ `actdeck_media::probe_audio` (symphonia) rồi ghi vào
-  engine bằng `set_playing_duration`, nên progress bar khớp với tiếng.
+- Duration thật lấy từ `actdeck_media::probe_duration` (symphonia) rồi ghi vào
+  engine bằng `set_playing_duration`, nên progress bar khớp với tiếng/video.
+  Video dùng chung hàm này; container MP4 chỉ có track hình vẫn trả duration.
 - Cue audio kế tiếp được decode sẵn vào RAM trên thread `actdeck-preload` ngay
   khi con trỏ đổi. GO dùng lại buffer (`MemorySource`) nên không mở file hay
   khởi tạo decoder trên đường tới loa.
+- Waveform: FFI gọi `actdeck_audio::waveform` (decode → gộp peak theo bucket,
+  chuẩn hoá 0..1) một lần cho mỗi `path|buckets`; Flutter cache theo cue id và
+  vẽ ngay khi có kết quả. Lúc chưa có dữ liệu thì dùng waveform placeholder.
 - Callback realtime không cấp phát bộ nhớ; decode/seek chạy trên audio thread.
 
 ## Cửa sổ output
@@ -72,8 +76,8 @@ Operator window ──WindowMethodChannel "actdeck/output"──▶ Output windo
 | Crate | Trách nhiệm |
 | --- | --- |
 | `actdeck-core` | Model, cue state machine, scheduler, snapshot |
-| `actdeck-audio` | Mixer, fade envelope, rodio playback thread, audio status |
-| `actdeck-media` | Nhận diện loại media, probe duration, waveform |
+| `actdeck-audio` | Mixer, fade envelope, rodio playback thread, waveform, audio status |
+| `actdeck-media` | Nhận diện loại media, probe duration audio/video |
 | `actdeck-storage` | Đọc/ghi show package, atomic save |
 | `actdeck-remote` | Command/state protocol, HTTP server |
 | `actdeck-io` | MIDI/OSC mapping (skeleton) |

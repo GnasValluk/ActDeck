@@ -70,7 +70,7 @@ class PreviewPanel extends StatelessWidget {
                   if (cue == null)
                     _Standby(next: next)
                   else
-                    _PlayingPreview(cue: cue),
+                    _PlayingPreview(cue: cue, controller: controller),
                   Positioned(
                     left: 8,
                     top: 8,
@@ -180,9 +180,10 @@ class _Standby extends StatelessWidget {
 }
 
 class _PlayingPreview extends StatelessWidget {
-  const _PlayingPreview({required this.cue});
+  const _PlayingPreview({required this.cue, required this.controller});
 
   final rust.CueView cue;
+  final EngineController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +196,11 @@ class _PlayingPreview extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _Waveform(seed: cue.name, color: color),
+            _Waveform(
+              seed: cue.name,
+              color: color,
+              peaks: controller.waveformFor(cue.id),
+            ),
             const SizedBox(height: 12),
             Text(
               cue.name,
@@ -293,24 +298,15 @@ class _VisualPlaceholder extends StatelessWidget {
 }
 
 class _Waveform extends StatelessWidget {
-  const _Waveform({required this.seed, required this.color});
+  const _Waveform({required this.seed, required this.color, this.peaks});
 
   final String seed;
   final Color color;
+  final List<double>? peaks;
 
   @override
   Widget build(BuildContext context) {
-    const count = 52;
-    var state = 0x9E3779B9;
-    for (final unit in seed.codeUnits) {
-      state = (state * 31 + unit) & 0x7FFFFFFF;
-    }
-    final heights = <double>[];
-    for (var i = 0; i < count; i++) {
-      state = (state * 1664525 + 1013904223) & 0x7FFFFFFF;
-      final value = 0.12 + ((state >> 8) % 1000) / 1000 * 0.88;
-      heights.add(value);
-    }
+    final heights = waveformHeights(peaks, seed);
 
     return SizedBox(
       height: 56,

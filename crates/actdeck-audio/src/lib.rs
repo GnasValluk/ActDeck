@@ -297,6 +297,49 @@ fn decode_to_memory(path: &Path) -> Result<Preloaded, String> {
     })
 }
 
+/// Peak amplitude per horizontal bucket for a waveform. Values are normalized
+/// to 0..1 so the UI can draw them directly.
+fn waveform_peaks(samples: &[Sample], channels: usize, buckets: usize) -> Vec<f32> {
+    let buckets = buckets.clamp(1, 512);
+    let channels = channels.max(1);
+    if samples.is_empty() {
+        return vec![0.0; buckets];
+    }
+
+    let frames = samples.len() / channels;
+    let mut peaks = Vec::with_capacity(buckets);
+    for bucket in 0..buckets {
+        let start = bucket * frames / buckets;
+        let end = ((bucket + 1) * frames / buckets).max(start + 1).min(frames);
+        let mut peak = 0.0_f32;
+        for frame in start..end {
+            for channel in 0..channels {
+                peak = peak.max(samples[frame * channels + channel].abs());
+            }
+        }
+        peaks.push(peak);
+    }
+
+    let max = peaks.iter().copied().fold(0.0_f32, f32::max);
+    if max > 0.0 {
+        for peak in &mut peaks {
+            *peak = (*peak / max).clamp(0.0, 1.0);
+        }
+    }
+    peaks
+}
+
+/// Decode a file and return normalized waveform peaks. Callers should cache the
+/// result: decoding a long track is not cheap.
+pub fn waveform(path: impl AsRef<Path>, buckets: usize) -> Result<Vec<f32>, String> {
+    let preloaded = decode_to_memory(path.as_ref())?;
+    Ok(waveform_peaks(
+        &preloaded.data,
+        preloaded.channels.get() as usize,
+        buckets,
+    ))
+}
+
 /// Preload bookkeeping shared between the audio thread and its decoder threads.
 #[derive(Default)]
 struct PreloadState {
@@ -1004,6 +1047,16 @@ mod tests {
         assert!(preloaded.duration.is_some());
 
         std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn waveform_peaks_normalizes_and_buckets() {
+        // Four stereo frames; the first half contains the loudest sample.
+        let samples = [0.0, 0.5, -1.0, 0.25, 0.0, -0.5, 0.75, 0.0];
+        let peaks = waveform_peaks(&samples, 2, 2);
+        assert_eq!(peaks.len(), 2);
+        assert_eq!(peaks[0], 1.0);
+        assert!((peaks[1] - 0.75).abs() < f32::EPSILON);
     }
 
     #[test]

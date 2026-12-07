@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `act_view`, `clear_attempted`, `cue_view`, `deck_view`, `lock_engine`, `now_ms`, `pad_view`, `resolve_media`, `snapshot_view`, `sync_audio`
+// These functions are ignored because they are not marked as `pub`: `act_view`, `clear_attempted`, `clear_probed`, `cue_view`, `deck_view`, `lock_engine`, `now_ms`, `pad_view`, `resolve_media`, `snapshot_view`, `sync_audio`, `sync_preload`, `sync_probed_durations`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlayRequest`
 
 /// App / core version shown in Settings.
@@ -34,6 +34,13 @@ Future<SnapshotView> previousCue() =>
 /// Jump to a cue.
 Future<SnapshotView> selectCue({required String cueId}) =>
     RustLib.instance.api.crateApiSelectCue(cueId: cueId);
+
+/// Normalized waveform peaks (0..1) for an audio cue's media. Returns an empty
+/// list for non-audio cues or unreadable files. Cached per path/bucket count.
+Future<Float32List> cueWaveform({
+  required String cueId,
+  required int buckets,
+}) => RustLib.instance.api.crateApiCueWaveform(cueId: cueId, buckets: buckets);
 
 /// Choose which display the fullscreen output uses. The id is the stable OS
 /// display identifier, saved with the show.

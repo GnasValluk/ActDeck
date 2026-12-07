@@ -24,6 +24,10 @@ class EngineController extends ChangeNotifier {
   final Map<String, int> _playingOrder = {};
   int _orderCounter = 0;
 
+  /// Real waveform peaks per cue, loaded once from Rust and cached here.
+  final Map<String, List<double>> _waveforms = {};
+  final Set<String> _waveformPending = {};
+
   rust.SnapshotView? get snapshot => _snapshot;
   String? get error => _error;
   String get version => _version;
@@ -130,6 +134,30 @@ class EngineController extends ChangeNotifier {
   }
 
   rust.CueView? get selectedCue => cueById(_snapshot?.nextCueId);
+
+  /// Peaks for a cue's waveform, or `null` while Rust is still decoding it.
+  List<double>? waveformFor(String cueId) => _waveforms[cueId];
+
+  /// Ask Rust to compute a cue's waveform once. Empty results are cached too,
+  /// so a cue without audio media is not retried on every tick.
+  void ensureWaveform(String cueId) {
+    if (_disposed ||
+        _waveforms.containsKey(cueId) ||
+        !_waveformPending.add(cueId)) {
+      return;
+    }
+    rust
+        .cueWaveform(cueId: cueId, buckets: 52)
+        .then((peaks) {
+          _waveformPending.remove(cueId);
+          if (_disposed) return;
+          _waveforms[cueId] = peaks;
+          _notify();
+        })
+        .catchError((Object _) {
+          _waveformPending.remove(cueId);
+        });
+  }
 
   /// The cue that should be visible on the projector right now.
   ///

@@ -4,7 +4,7 @@
 //! complete snapshot to render. Keeping the API command/snapshot based avoids
 //! exposing Rust lifetimes and opaque handles to Dart.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::Instant;
@@ -29,6 +29,12 @@ static AUDIO_ATTEMPTED: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
 /// Absolute path already handed to the audio engine for preloading.
 static PRELOAD_KEY: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+/// Cue ids whose media duration has already been probed this run.
+static PROBED_DURATION: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Waveform peaks cached by `path|buckets`, so the UI asks only once per cue.
+static WAVEFORMS: LazyLock<Mutex<HashMap<String, Vec<f32>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn now_ms() -> u32 {
     START.elapsed().as_millis().min(u32::MAX as u128) as u32
@@ -55,6 +61,7 @@ pub fn start_demo() -> SnapshotView {
     let mut engine = lock_engine();
     AUDIO.stop_all();
     clear_attempted();
+    clear_probed();
     *SHOW_ROOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
@@ -78,6 +85,7 @@ pub fn go() -> SnapshotView {
     let mut engine = lock_engine();
     engine.go(now);
     sync_audio(&mut engine, now);
+    sync_probed_durations(&mut engine);
     sync_preload(&engine);
     snapshot_view(&engine, now)
 }
@@ -88,6 +96,7 @@ pub fn tick() -> SnapshotView {
     let mut engine = lock_engine();
     engine.tick(now);
     sync_audio(&mut engine, now);
+    sync_probed_durations(&mut engine);
     sync_preload(&engine);
     snapshot_view(&engine, now)
 }
@@ -117,6 +126,44 @@ pub fn select_cue(cue_id: String) -> SnapshotView {
     engine.select(&cue_id);
     sync_preload(&engine);
     snapshot_view(&engine, now)
+}
+
+/// Normalized waveform peaks (0..1) for an audio cue's media. Returns an empty
+/// list for non-audio cues or unreadable files. Cached per path/bucket count.
+pub fn cue_waveform(cue_id: String, buckets: u32) -> Vec<f32> {
+    let path = {
+        let engine = lock_engine();
+        let Some(cue) = engine.show().find_cue(&cue_id) else {
+            return Vec::new();
+        };
+        if cue.kind != CueKind::Audio && cue.kind != CueKind::Fade {
+            return Vec::new();
+        }
+        let Some(media) = cue.media.as_deref() else {
+            return Vec::new();
+        };
+        resolve_media(media)
+    };
+
+    let key = format!("{}|{buckets}", path.display());
+    if let Some(cached) = WAVEFORMS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(&key)
+    {
+        return cached.clone();
+    }
+
+    match actdeck_audio::waveform(&path, buckets as usize) {
+        Ok(peaks) => {
+            WAVEFORMS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .insert(key, peaks.clone());
+            peaks
+        }
+        Err(_) => Vec::new(),
+    }
 }
 
 /// Choose which display the fullscreen output uses. The id is the stable OS
@@ -163,6 +210,7 @@ pub fn load_show(path: String) -> Result<SnapshotView, String> {
 
     AUDIO.stop_all();
     clear_attempted();
+    clear_probed();
     *SHOW_ROOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(package.root().to_path_buf());
@@ -197,6 +245,55 @@ fn clear_attempted() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clear();
+}
+
+fn clear_probed() {
+    PROBED_DURATION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
+}
+
+/// Replace the configured estimate with the real duration for playing video
+/// cues. Audio durations are handled while starting the audio voice.
+fn sync_probed_durations(engine: &mut Engine) {
+    let active = engine.playing_ids();
+    let keep: HashSet<&str> = active.iter().map(String::as_str).collect();
+    let mut probed = PROBED_DURATION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    probed.retain(|id| keep.contains(id.as_str()));
+
+    for id in &active {
+        if probed.contains(id) {
+            continue;
+        }
+        let Some(cue) = engine.show().find_cue(id) else {
+            continue;
+        };
+        let media = cue.media.clone();
+        let start_secs = cue.params.start_sec.max(0.0);
+        let end_secs = cue.params.end_sec;
+        let is_video = cue.kind == CueKind::Video;
+        if !is_video {
+            continue;
+        }
+        probed.insert(id.clone());
+
+        let Some(media) = media else { continue };
+        let path = resolve_media(&media);
+        if !path.is_file() {
+            continue;
+        }
+        let Ok(Some(full_secs)) = actdeck_media::probe_duration(&path) else {
+            continue;
+        };
+        let duration = match end_secs {
+            Some(end) => (end - start_secs).max(0.0),
+            None => (full_secs - start_secs).max(0.0),
+        };
+        engine.set_playing_duration(id, duration);
+    }
 }
 
 /// Keep the cue under the engine cursor decoded in RAM. Called after every

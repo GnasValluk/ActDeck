@@ -88,6 +88,44 @@ pub fn probe_audio(path: impl AsRef<Path>) -> Result<AudioInfo, MediaError> {
     })
 }
 
+/// Duration of any media container, read from its default track. Works for
+/// video-only MP4/MOV files too: the container exposes frame timing even when
+/// the track has no audio parameters.
+pub fn probe_duration(path: impl AsRef<Path>) -> Result<Option<f64>, MediaError> {
+    let path = path.as_ref();
+    let file = std::fs::File::open(path)?;
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(extension) = path.extension().and_then(|extension| extension.to_str()) {
+        hint.with_extension(extension);
+    }
+
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            stream,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|error| MediaError::Unsupported(error.to_string()))?;
+    let track = probed
+        .format
+        .default_track()
+        .ok_or_else(|| MediaError::Unsupported("không có track media".to_string()))?;
+    let params = &track.codec_params;
+
+    let duration_secs = match (params.n_frames, params.sample_rate) {
+        (Some(frames), Some(rate)) if rate > 0 => Some(frames as f64 / rate as f64),
+        (Some(frames), _) => params.time_base.map(|time_base| {
+            let time = time_base.calc_time(frames);
+            time.seconds as f64 + time.frac
+        }),
+        _ => None,
+    };
+    Ok(duration_secs)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MediaKind {
@@ -227,6 +265,9 @@ mod tests {
         let media = probe(&path).unwrap();
         assert_eq!(media.kind, MediaKind::Audio);
         assert!(media.duration_hint_secs.unwrap() > 0.9);
+
+        let duration = probe_duration(&path).unwrap().unwrap();
+        assert!((duration - 1.0).abs() < 0.01, "duration was {duration}");
 
         std::fs::remove_file(path).ok();
     }

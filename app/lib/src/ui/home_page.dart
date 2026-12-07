@@ -58,7 +58,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _syncOutput() {
-    _output.syncCue(_controller.stageCue);
+    final stage = _controller.stageCue;
+    _output.syncCue(stage);
+    if (stage != null) _controller.ensureWaveform(stage.id);
   }
 
   Future<void> _toggleOutput() async {

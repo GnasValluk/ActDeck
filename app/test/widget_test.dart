@@ -27,6 +27,25 @@ void main() {
     });
   });
 
+  group('waveformHeights', () {
+    test('maps real peaks into bar heights', () {
+      final heights = waveformHeights(const [1.0, 0.5, 0.0], 'x');
+      expect(heights.length, 3);
+      expect(heights[0], closeTo(1.0, 1e-9));
+      expect(heights[1], closeTo(0.56, 1e-9));
+      expect(heights[2], closeTo(0.12, 1e-9));
+    });
+
+    test('falls back to a deterministic placeholder', () {
+      final first = waveformHeights(null, 'Nhạc mở màn');
+      final second = waveformHeights(const [], 'Nhạc mở màn');
+      expect(first.length, 52);
+      expect(first, second);
+      expect(first.every((h) => h >= 0.12 && h <= 1.0), isTrue);
+      expect(waveformHeights(null, 'khác'), isNot(first));
+    });
+  });
+
   group('theme colors', () {
     test('parses RGB and ARGB hex', () {
       expect(ActDeckTheme.parse('#F97316'), const Color(0xFFF97316));
