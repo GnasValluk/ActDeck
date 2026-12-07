@@ -136,6 +136,39 @@ impl ShowPackage {
         Ok(relative)
     }
 
+    /// Copy media referenced by relative paths from `source_root` into this
+    /// package. Files already present are skipped, so saving in place is cheap.
+    /// Absolute media paths are left untouched (machine-local by nature).
+    pub fn import_missing_media(
+        &self,
+        source_root: impl AsRef<Path>,
+        show: &Show,
+    ) -> Result<usize, StorageError> {
+        let source_root = source_root.as_ref();
+        let mut copied = 0;
+        for cue in show.acts.iter().flat_map(|act| act.cues.iter()) {
+            let Some(media) = &cue.media else { continue };
+            let media_path = Path::new(media);
+            if media_path.is_absolute() {
+                continue;
+            }
+            let destination = self.root.join(media_path);
+            if destination.is_file() {
+                continue;
+            }
+            let source = source_root.join(media_path);
+            if !source.is_file() {
+                continue;
+            }
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&source, &destination)?;
+            copied += 1;
+        }
+        Ok(copied)
+    }
+
     /// Media paths referenced by the show that do not exist in the package.
     pub fn missing_media(&self, show: &Show) -> Vec<String> {
         let mut missing = Vec::new();
@@ -230,6 +263,31 @@ mod tests {
         assert!(dir.join(&first).is_file());
         assert!(dir.join(&second).is_file());
         fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn import_missing_media_copies_into_a_new_package() {
+        let source = temp_dir("media-source");
+        fs::create_dir_all(source.join("media")).unwrap();
+        fs::write(source.join("media/song.mp3"), b"audio").unwrap();
+
+        let destination = temp_dir("media-destination");
+        let mut show = Show::new("Portable");
+        show.acts.push(
+            Act::new("Act").with_cue(Cue::audio("Song", "media/song.mp3").with_duration(5.0)),
+        );
+        let package = ShowPackage::create(&destination, &show).unwrap();
+
+        assert_eq!(package.import_missing_media(&source, &show).unwrap(), 1);
+        assert_eq!(
+            fs::read(destination.join("media/song.mp3")).unwrap(),
+            b"audio"
+        );
+        // Second call is a no-op because the file is already in the package.
+        assert_eq!(package.import_missing_media(&source, &show).unwrap(), 0);
+
+        fs::remove_dir_all(source).ok();
+        fs::remove_dir_all(destination).ok();
     }
 
     #[test]

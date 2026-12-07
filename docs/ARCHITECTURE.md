@@ -25,6 +25,18 @@ Flutter UI ──command──▶ FFI (flutter_rust_bridge) ──▶ actdeck-co
 UI gọi `tick()` định kỳ (~200 ms) để engine kết thúc cue, kích hoạt auto cue và
 cập nhật thời gian còn lại.
 
+## Lưu show và autosave
+
+- `show.json` được ghi atomic (temp + rename); media đi kèm trong `media/`.
+- Lưu sang thư mục mới sẽ copy các file media còn thiếu từ package hiện tại
+  (hoặc thư mục làm việc khi đang chạy demo), nên package mới chạy được ngay.
+- Flutter ghi `%APPDATA%\ActDeck\session.json` (hoặc `~/.config/ActDeck`) mỗi
+  khi lưu/mở show. Lần khởi động sau tự mở lại show đó — đây là cơ chế khôi
+  phục sau crash.
+- Sau mỗi thay đổi nội dung show, controller bật cờ dirty; timer 5 giây gọi
+  `saveShow` qua đúng hàng đợi command (không chen giữa GO/PANIC).
+- Khi chưa lưu lần nào (đang chạy demo) thì không autosave; demo luôn tái tạo được.
+
 ## Audio
 
 `actdeck-audio` mở thiết bị mặc định trên một thread riêng (`actdeck-audio`) và

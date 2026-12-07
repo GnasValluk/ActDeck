@@ -191,7 +191,18 @@ pub fn panic_all() -> SnapshotView {
 pub fn save_show(path: String) -> Result<SnapshotView, String> {
     let now = now_ms();
     let engine = lock_engine();
-    ShowPackage::create(&path, engine.show()).map_err(|error| error.to_string())?;
+    // Media in the package is relative to its root; when saving elsewhere,
+    // bring the files along so the new package is self-contained.
+    let source_root = SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default();
+    let package = ShowPackage::create(&path, engine.show()).map_err(|error| error.to_string())?;
+    package
+        .import_missing_media(&source_root, engine.show())
+        .map_err(|error| error.to_string())?;
     *SHOW_ROOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(PathBuf::from(&path));

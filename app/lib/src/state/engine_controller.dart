@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api.dart' as rust;
+import 'session_store.dart';
 
 /// Owns the Rust engine connection and the small amount of UI-only state.
 ///
@@ -18,6 +19,13 @@ class EngineController extends ChangeNotifier {
   bool _disposed = false;
   Future<void>? _tail;
   Timer? _timer;
+  Timer? _autosaveTimer;
+
+  /// Session bookkeeping: which package is open and whether it needs a save.
+  final SessionStore _session = SessionStore();
+  String? _showPath;
+  bool _dirty = false;
+  int _dirtyGeneration = 0;
 
   /// Start order of still-active cues, used to pick what goes on stage.
   /// Snapshots only carry state, so the UI keeps the ordering itself.
@@ -35,11 +43,18 @@ class EngineController extends ChangeNotifier {
   bool get busy => _busy;
   bool get panicActive => _snapshot?.panicActive ?? false;
 
+  /// Path of the open show package, or `null` while running the demo.
+  String? get showPath => _showPath;
+
+  /// Show edits are pending and will be written by the autosave timer.
+  bool get hasUnsavedChanges => _dirty;
+
   Future<void> initialize() async {
     try {
       _version = await rust.appVersion();
       _snapshot = await rust.startDemo();
       _trackPlaying(_snapshot!);
+      await _restoreSession();
     } catch (error) {
       _error = 'Không khởi động được Rust core: $error';
     }
@@ -49,6 +64,24 @@ class EngineController extends ChangeNotifier {
       const Duration(milliseconds: 200),
       (_) => _submit(rust.tick, busy: false),
     );
+    _autosaveTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _autosave(),
+    );
+  }
+
+  /// Reopen the package from the last run. A missing or corrupt package must
+  /// never stop the app from starting, so failures fall back to the demo.
+  Future<void> _restoreSession() async {
+    final saved = await _session.load();
+    if (saved == null) return;
+    try {
+      _snapshot = await rust.loadShow(path: saved);
+      _showPath = saved;
+      _trackPlaying(_snapshot!);
+    } on Object {
+      await _session.clear();
+    }
   }
 
   Future<void> go() => _submit(rust.go);
@@ -73,9 +106,12 @@ class EngineController extends ChangeNotifier {
     return screens.isEmpty ? null : screens.first.displayId;
   }
 
-  Future<void> setOutputDisplay(int display, {String? displayId}) => _submit(
-    () => rust.setOutputDisplay(display: display, displayId: displayId),
-  );
+  Future<void> setOutputDisplay(int display, {String? displayId}) async {
+    final ok = await _submit(
+      () => rust.setOutputDisplay(display: display, displayId: displayId),
+    );
+    if (ok) markDirty();
+  }
 
   Future<void> triggerCue(String cueId) => _submit(() async {
     await rust.selectCue(cueId: cueId);
@@ -95,10 +131,57 @@ class EngineController extends ChangeNotifier {
 
   Future<bool> save() => saveTo(defaultSavePath);
 
-  Future<bool> saveTo(String path) => _submit(() => rust.saveShow(path: path));
+  Future<bool> saveTo(String path) async {
+    final generation = _dirtyGeneration;
+    final ok = await _submit(() => rust.saveShow(path: path));
+    if (ok) {
+      _showPath = path;
+      if (_dirtyGeneration == generation) _dirty = false;
+      await _remember(path);
+    }
+    return ok;
+  }
 
-  Future<bool> loadFrom(String path) =>
-      _submit(() => rust.loadShow(path: path));
+  Future<bool> loadFrom(String path) async {
+    final ok = await _submit(() => rust.loadShow(path: path));
+    if (ok) {
+      _showPath = path;
+      _dirty = false;
+      await _remember(path);
+    }
+    return ok;
+  }
+
+  /// Keep the session pointer best-effort: a read-only config folder must not
+  /// turn a successful show save into an error.
+  Future<void> _remember(String path) async {
+    try {
+      await _session.save(path);
+    } on Object {
+      // Ignore; the show itself was saved.
+    }
+  }
+
+  /// Flag show content that the autosave timer should persist.
+  void markDirty() {
+    _dirty = true;
+    _dirtyGeneration++;
+    _notify();
+  }
+
+  /// Write pending show edits in the background. Silent unless the save fails,
+  /// which leaves `error` set for the banner.
+  void _autosave() {
+    final path = _showPath;
+    if (_disposed || path == null || !_dirty) return;
+    final generation = _dirtyGeneration;
+    _submit(() => rust.saveShow(path: path), busy: false).then((ok) {
+      if (ok && !_disposed && generation == _dirtyGeneration) {
+        _dirty = false;
+        _notify();
+      }
+    });
+  }
 
   String get defaultSavePath {
     final showName = _snapshot?.showName ?? 'ActDeck Show';
@@ -250,6 +333,7 @@ class EngineController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
     _disposed = true;
     _timer?.cancel();
     super.dispose();
