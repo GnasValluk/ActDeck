@@ -29,10 +29,10 @@ Cập nhật: Phase 0 → giữa Phase 1.
 - [x] Preload cue audio kế tiếp vào RAM; GO không phải mở file/khởi tạo decoder
 - [x] Waveform thật từ mẫu audio, cache theo cue và hiển thị trong preview
 - [x] Lưu show tự copy media; autosave 5 giây và tự mở lại show sau crash
+- [x] Thumbnail video + filmstrip trong preview (poster + 6 frame, cache theo path)
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Thumbnail video + filmstrip trong preview
 - [ ] Remote mobile kết nối Wi-Fi/QR, WebSocket thay polling
 - [ ] Đóng gói cài đặt Windows/macOS + CI release
 

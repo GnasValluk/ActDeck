@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../media/video_thumbnails.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
@@ -24,6 +25,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final EngineController _controller;
   late final OutputWindowManager _output;
+  late final VideoThumbnailStore _thumbnails;
   int _tab = 0;
 
   @override
@@ -31,6 +33,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _controller = EngineController();
     _output = OutputWindowManager();
+    _thumbnails = VideoThumbnailStore();
     _controller.addListener(_syncOutput);
     _boot();
   }
@@ -52,6 +55,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _controller.removeListener(_syncOutput);
+    _thumbnails.dispose();
     _output.dispose();
     _controller.dispose();
     super.dispose();
@@ -88,82 +92,98 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_controller, _output]),
-      builder: (context, _) {
-        final snapshot = _controller.snapshot;
-        return Scaffold(
-          body: Focus(
-            autofocus: true,
-            child: CallbackShortcuts(
-              bindings: _shortcuts(),
-              child: Column(
-                children: [
-                  TopBar(
-                    controller: _controller,
-                    output: _output,
-                    onToggleOutput: _toggleOutput,
-                    onSelectDisplay: _selectDisplay,
-                  ),
-                  if (_controller.error != null)
-                    _ErrorBanner(
-                      message: _controller.error!,
-                      onClose: _controller.clearError,
-                    ),
-                  Expanded(
-                    child: snapshot == null
-                        ? const _BootScreen()
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final showLibrary =
-                                  !_controller.showMode &&
-                                  constraints.maxWidth >= 1120;
-                              final showRight = constraints.maxWidth >= 880;
-                              final showInspector =
-                                  showRight && !_controller.showMode;
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (showLibrary)
-                                    SizedBox(
-                                      width: 252,
-                                      child: LibraryPanel(
-                                        controller: _controller,
-                                      ),
-                                    ),
-                                  Expanded(child: _center()),
-                                  if (showRight)
-                                    SizedBox(
-                                      width: 326,
-                                      child: Column(
-                                        children: [
-                                          SizedBox(
-                                            height: 214,
-                                            child: PreviewPanel(
-                                              controller: _controller,
-                                            ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Keeps a 1x1 video texture painted so libmpv decodes the frames used
+        // for preview thumbnails. The opaque Scaffold covers it.
+        Positioned(
+          left: 0,
+          bottom: 0,
+          width: 1,
+          height: 1,
+          child: VideoThumbnailHost(store: _thumbnails),
+        ),
+        AnimatedBuilder(
+          animation: Listenable.merge([_controller, _output, _thumbnails]),
+          builder: (context, _) {
+            final snapshot = _controller.snapshot;
+            return Scaffold(
+              body: Focus(
+                autofocus: true,
+                child: CallbackShortcuts(
+                  bindings: _shortcuts(),
+                  child: Column(
+                    children: [
+                      TopBar(
+                        controller: _controller,
+                        output: _output,
+                        onToggleOutput: _toggleOutput,
+                        onSelectDisplay: _selectDisplay,
+                      ),
+                      if (_controller.error != null)
+                        _ErrorBanner(
+                          message: _controller.error!,
+                          onClose: _controller.clearError,
+                        ),
+                      Expanded(
+                        child: snapshot == null
+                            ? const _BootScreen()
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final showLibrary =
+                                      !_controller.showMode &&
+                                      constraints.maxWidth >= 1120;
+                                  final showRight = constraints.maxWidth >= 880;
+                                  final showInspector =
+                                      showRight && !_controller.showMode;
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (showLibrary)
+                                        SizedBox(
+                                          width: 252,
+                                          child: LibraryPanel(
+                                            controller: _controller,
                                           ),
-                                          if (showInspector)
-                                            Expanded(
-                                              child: InspectorPanel(
-                                                controller: _controller,
+                                        ),
+                                      Expanded(child: _center()),
+                                      if (showRight)
+                                        SizedBox(
+                                          width: 326,
+                                          child: Column(
+                                            children: [
+                                              SizedBox(
+                                                height: 214,
+                                                child: PreviewPanel(
+                                                  controller: _controller,
+                                                  thumbnails: _thumbnails,
+                                                ),
                                               ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
+                                              if (showInspector)
+                                                Expanded(
+                                                  child: InspectorPanel(
+                                                    controller: _controller,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                      ),
+                      TransportBar(controller: _controller),
+                    ],
                   ),
-                  TransportBar(controller: _controller),
-                ],
+                ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ],
     );
   }
 

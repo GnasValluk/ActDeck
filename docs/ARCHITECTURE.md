@@ -83,6 +83,26 @@ Operator window ──WindowMethodChannel "actdeck/output"──▶ Output windo
   hai trên Windows (cửa sổ đen). Một clip 1080p vẫn chạy mượt; tối ưu sau.
 - Cửa sổ đóng thì manager tự phát hiện qua `onWindowsChanged` và cho mở lại.
 
+## Thumbnail video trong preview
+
+```
+PreviewPanel ──ensure(path)──▶ VideoThumbnailStore ──▶ Player (libmpv, software)
+                                        │
+                              screenshot-raw (JPEG)
+                                        ▼
+                       poster + 6 frame ──▶ Image.memory (cacheWidth)
+```
+
+- Store dùng một `Player`/`VideoController` riêng, tách khỏi player của output,
+  và sinh thumbnail tuần tự để không mở nhiều decoder cùng lúc.
+- libmpv chỉ render khi video texture được composite; `VideoThumbnailHost` giữ
+  một texture 1×1 dưới nền Scaffold đục, nên `screenshot-raw` luôn có frame.
+- Mỗi clip: mở, chờ duration (fallback duration của cue), chờ frame đầu, pause,
+  rồi seek tới các vị trí 5%..95% và chụp JPEG. Kết quả cache theo path (tối đa
+  12 clip) và dùng chung cho poster lẫn filmstrip.
+- Preview hiển thị poster khi standby hoặc đang chạy; filmstrip tô frame gần
+  progress hiện tại. Ảnh được decode ở `cacheWidth` 640/160 để giảm bộ nhớ.
+
 ## Crate
 
 | Crate | Trách nhiệm |

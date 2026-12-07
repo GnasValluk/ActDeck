@@ -1,21 +1,36 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../media/video_thumbnails.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'format.dart';
 
 class PreviewPanel extends StatelessWidget {
-  const PreviewPanel({super.key, required this.controller});
+  const PreviewPanel({
+    super.key,
+    required this.controller,
+    required this.thumbnails,
+  });
 
   final EngineController controller;
+  final VideoThumbnailStore thumbnails;
 
   @override
   Widget build(BuildContext context) {
     final cue = controller.stageCue;
     final next = controller.selectedCue;
+    // Decode the live video and the cue queued for the next GO, so its poster
+    // and filmstrip are ready before it reaches the stage.
+    for (final preview in [cue, next]) {
+      final videoPath = preview?.kind == 'video' ? preview!.mediaPath : null;
+      if (videoPath != null && videoPath.isNotEmpty) {
+        thumbnails.ensure(videoPath, durationHint: preview!.durationSecs);
+      }
+    }
     return Container(
       color: ActDeckTheme.panel,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -68,9 +83,13 @@ class PreviewPanel extends StatelessWidget {
                 children: [
                   const _StageBackdrop(),
                   if (cue == null)
-                    _Standby(next: next)
+                    _Standby(next: next, thumbnails: thumbnails)
                   else
-                    _PlayingPreview(cue: cue, controller: controller),
+                    _PlayingPreview(
+                      cue: cue,
+                      controller: controller,
+                      thumbnails: thumbnails,
+                    ),
                   Positioned(
                     left: 8,
                     top: 8,
@@ -139,12 +158,25 @@ class _GridPainter extends CustomPainter {
 }
 
 class _Standby extends StatelessWidget {
-  const _Standby({this.next});
+  const _Standby({this.next, required this.thumbnails});
 
   final rust.CueView? next;
+  final VideoThumbnailStore thumbnails;
 
   @override
   Widget build(BuildContext context) {
+    final cue = next;
+    final path = cue != null && cue.kind == 'video' ? cue.mediaPath : null;
+    final thumbs = path == null ? null : thumbnails.thumbnailsFor(path);
+    if (cue != null && thumbs != null) {
+      return _VideoStage(
+        cue: cue,
+        thumbs: thumbs,
+        color: ActDeckTheme.parse(cue.color),
+        standby: true,
+      );
+    }
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -164,13 +196,24 @@ class _Standby extends StatelessWidget {
               letterSpacing: 2,
             ),
           ),
-          if (next != null) ...[
+          if (cue != null) ...[
             const SizedBox(height: 4),
             Text(
-              'Tiếp theo: ${next!.name}',
+              'Tiếp theo: ${cue.name}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: ActDeckTheme.muted, fontSize: 10),
+            ),
+          ],
+          if (path != null && thumbnails.isLoading(path)) ...[
+            const SizedBox(height: 8),
+            const SizedBox(
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: ActDeckTheme.muted,
+              ),
             ),
           ],
         ],
@@ -180,10 +223,15 @@ class _Standby extends StatelessWidget {
 }
 
 class _PlayingPreview extends StatelessWidget {
-  const _PlayingPreview({required this.cue, required this.controller});
+  const _PlayingPreview({
+    required this.cue,
+    required this.controller,
+    required this.thumbnails,
+  });
 
   final rust.CueView cue;
   final EngineController controller;
+  final VideoThumbnailStore thumbnails;
 
   @override
   Widget build(BuildContext context) {
@@ -242,20 +290,35 @@ class _PlayingPreview extends StatelessWidget {
       );
     }
 
+    final path = cue.mediaPath;
+    final thumbs = path == null ? null : thumbnails.thumbnailsFor(path);
+    if (cue.kind == 'video' && thumbs != null) {
+      return _VideoStage(cue: cue, thumbs: thumbs, color: color);
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: _VisualPlaceholder(cue: cue, color: color),
+        child: _VisualPlaceholder(
+          cue: cue,
+          color: color,
+          loading: path != null && thumbnails.isLoading(path),
+        ),
       ),
     );
   }
 }
 
 class _VisualPlaceholder extends StatelessWidget {
-  const _VisualPlaceholder({required this.cue, required this.color});
+  const _VisualPlaceholder({
+    required this.cue,
+    required this.color,
+    this.loading = false,
+  });
 
   final rust.CueView cue;
   final Color color;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +355,167 @@ class _VisualPlaceholder extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
+        if (loading) ...[
+          const SizedBox(height: 10),
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: ActDeckTheme.muted,
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// Poster frame with a filmstrip of evenly spaced frames along the clip.
+class _VideoStage extends StatelessWidget {
+  const _VideoStage({
+    required this.cue,
+    required this.thumbs,
+    required this.color,
+    this.standby = false,
+  });
+
+  final rust.CueView cue;
+  final VideoThumbnailSet thumbs;
+  final Color color;
+  final bool standby;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = cue.durationSecs;
+    final progress = duration <= 0
+        ? 0.0
+        : (cue.elapsedSecs / duration).clamp(0.0, 1.0);
+    final selected = standby
+        ? -1
+        : filmstripIndex(progress, thumbs.frames.length);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.memory(
+          thumbs.poster,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          // The source frames are full resolution; decoding them at preview
+          // size keeps the image cache small.
+          cacheWidth: 640,
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0x66000000),
+                Colors.transparent,
+                Color(0xD9000000),
+              ],
+              stops: [0, 0.42, 1],
+            ),
+          ),
+        ),
+        if (standby)
+          Positioned(
+            right: 8,
+            top: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: color.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                'TIẾP THEO',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 8,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+          ),
+        if (standby)
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 40,
+            child: Text(
+              cue.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: ActDeckTheme.text,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+              ),
+            ),
+          ),
+        Positioned(
+          left: 8,
+          right: 8,
+          bottom: standby ? 8 : 46,
+          child: _Filmstrip(
+            frames: thumbs.frames,
+            selected: selected,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Filmstrip extends StatelessWidget {
+  const _Filmstrip({
+    required this.frames,
+    required this.selected,
+    required this.color,
+  });
+
+  final List<Uint8List> frames;
+  final int selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 26,
+      child: Row(
+        children: [
+          for (var index = 0; index < frames.length; index++) ...[
+            if (index > 0) const SizedBox(width: 3),
+            Expanded(
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(
+                    color: index == selected
+                        ? color
+                        : Colors.white.withValues(alpha: 0.22),
+                    width: index == selected ? 1.6 : 0.8,
+                  ),
+                ),
+                child: Image.memory(
+                  frames[index],
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  cacheWidth: 160,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
