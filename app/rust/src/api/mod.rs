@@ -108,6 +108,15 @@ pub fn select_cue(cue_id: String) -> SnapshotView {
     snapshot_view(&engine, now)
 }
 
+/// Choose which display the fullscreen output uses. The id is the stable OS
+/// display identifier, saved with the show.
+pub fn set_output_display(display: i32, display_id: Option<String>) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.set_output_display(display, display_id);
+    snapshot_view(&engine, now)
+}
+
 /// Stop every running cue immediately (PANIC). Audio fades out over the show's
 /// configured panic fade instead of cutting with a click.
 pub fn panic_all() -> SnapshotView {
@@ -336,6 +345,7 @@ pub struct OutputsView {
 pub struct ScreenView {
     pub role: String,
     pub display: i32,
+    pub display_id: Option<String>,
 }
 
 fn snapshot_view(engine: &Engine, now_ms: u32) -> SnapshotView {
@@ -362,6 +372,7 @@ fn snapshot_view(engine: &Engine, now_ms: u32) -> SnapshotView {
                 .map(|screen| ScreenView {
                     role: screen.role,
                     display: screen.display,
+                    display_id: screen.display_id,
                 })
                 .collect(),
         },

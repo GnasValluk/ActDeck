@@ -473,6 +473,10 @@ pub struct ScreenOutput {
     pub role: String,
     /// Zero-based display index.
     pub display: i32,
+    /// Stable OS display id (monitor device id). Lets the app find the same
+    /// projector again if the display order changes between sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_id: Option<String>,
 }
 
 /// Output device configuration.
@@ -489,6 +493,7 @@ impl Default for Outputs {
             screens: vec![ScreenOutput {
                 role: "main".to_string(),
                 display: 1,
+                display_id: None,
             }],
         }
     }

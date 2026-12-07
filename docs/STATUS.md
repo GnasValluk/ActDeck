@@ -25,10 +25,10 @@ Cập nhật: Phase 0 → giữa Phase 1.
 - [x] Output phát video/ảnh/text; preview hiển thị ảnh thật
 - [x] Chọn đúng cue ra sân khấu (video/ảnh/text mới nhất thay vì nhạc nền)
 - [x] Mở/đóng output bằng nút hoặc `Ctrl+Shift+O`
+- [x] Chọn màn hình output trong top bar; lưu index + display id vào show
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Chọn màn hình output và lưu vào show
 - [ ] Preload cue kế tiếp
 - [ ] Waveform thật + thumbnail video, probe duration video
 - [ ] Autosave và khôi phục show sau crash

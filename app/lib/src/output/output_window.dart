@@ -10,34 +10,50 @@ import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../theme.dart';
+import 'display_utils.dart';
 import 'output_protocol.dart';
 
 /// Boot the second fullscreen window. Called from `main()` when the engine
 /// was started by `desktop_multi_window`.
-Future<void> runOutputWindow() async {
-  runApp(const _OutputApp());
+Future<void> runOutputWindow({
+  OutputWindowArguments arguments = const OutputWindowArguments(),
+}) async {
+  runApp(_OutputApp(arguments: arguments));
   // Fullscreen after the first frame so the native window exists.
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_enterFullscreen());
+    unawaited(
+      _enterFullscreen(
+        displayIndex: arguments.display,
+        displayId: arguments.displayId,
+      ),
+    );
   });
 }
 
-Future<void> _enterFullscreen() async {
+Future<void> _enterFullscreen({
+  required int displayIndex,
+  String? displayId,
+}) async {
   try {
     await windowManager.ensureInitialized();
-    final displays = await screenRetriever.getAllDisplays();
-    if (displays.isNotEmpty) {
-      final primary = await screenRetriever.getPrimaryDisplay();
-      final target = displays.firstWhere(
-        (display) => display.id != primary.id,
-        orElse: () => displays.first,
-      );
-      final position = target.visiblePosition ?? Offset.zero;
-      final size = target.size;
-      await windowManager.setBounds(
-        Rect.fromLTWH(position.dx, position.dy, size.width, size.height),
-      );
-    }
+    final displays = sortedDisplays(await screenRetriever.getAllDisplays());
+    if (displays.isEmpty) return;
+
+    final primary = await screenRetriever.getPrimaryDisplay();
+    final target =
+        pickDisplay(displays, index: displayIndex, displayId: displayId) ??
+        displays.firstWhere(
+          (display) => display.id != primary.id,
+          orElse: () => displays.first,
+        );
+    final position = target.visiblePosition ?? Offset.zero;
+    final size = target.size;
+    // A fullscreen window ignores setBounds on some platforms, so drop out of
+    // fullscreen before moving to another display.
+    await windowManager.setFullScreen(false);
+    await windowManager.setBounds(
+      Rect.fromLTWH(position.dx, position.dy, size.width, size.height),
+    );
     await windowManager.setTitle('ActDeck Output');
     await windowManager.setFullScreen(true);
   } catch (error) {
@@ -48,7 +64,9 @@ Future<void> _enterFullscreen() async {
 }
 
 class _OutputApp extends StatelessWidget {
-  const _OutputApp();
+  const _OutputApp({required this.arguments});
+
+  final OutputWindowArguments arguments;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +74,7 @@ class _OutputApp extends StatelessWidget {
       title: 'ActDeck Output',
       debugShowCheckedModeBanner: false,
       theme: ActDeckTheme.dark(),
-      home: const OutputScreen(),
+      home: OutputScreen(arguments: arguments),
     );
   }
 }
@@ -67,7 +85,9 @@ class _OutputApp extends StatelessWidget {
 /// plugin registry. Frames arrive over [outputChannelName] from the operator
 /// window.
 class OutputScreen extends StatefulWidget {
-  const OutputScreen({super.key});
+  const OutputScreen({super.key, required this.arguments});
+
+  final OutputWindowArguments arguments;
 
   @override
   State<OutputScreen> createState() => _OutputScreenState();
@@ -123,6 +143,14 @@ class _OutputScreenState extends State<OutputScreen> {
         case 'window_close':
           await _player.stop();
           await windowManager.destroy();
+          return null;
+        case 'display':
+          final args =
+              (call.arguments as Map?)?.cast<String, dynamic>() ?? const {};
+          await _enterFullscreen(
+            displayIndex: (args['index'] as num?)?.toInt() ?? 0,
+            displayId: args['id'] as String?,
+          );
           return null;
         default:
           throw MissingPluginException('Không hỗ trợ ${call.method}');

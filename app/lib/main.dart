@@ -13,8 +13,9 @@ Future<void> main(List<String> args) async {
   // desktop_multi_window starts the child engine with
   // ["multi_window", windowId, windowArgument].
   if (args.length >= 3 && args.first == 'multi_window') {
-    if (args[2] == outputRole) {
-      await runOutputWindow();
+    final outputArguments = OutputWindowArguments.tryParse(args[2]);
+    if (outputArguments != null) {
+      await runOutputWindow(arguments: outputArguments);
       return;
     }
   }

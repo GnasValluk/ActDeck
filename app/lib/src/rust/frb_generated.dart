@@ -66,7 +66,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1913424782;
+  int get rustContentHash => 300191524;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -95,6 +95,11 @@ abstract class RustLibApi extends BaseApi {
   Future<SnapshotView> crateApiSaveShow({required String path});
 
   Future<SnapshotView> crateApiSelectCue({required String cueId});
+
+  Future<SnapshotView> crateApiSetOutputDisplay({
+    required int display,
+    String? displayId,
+  });
 
   Future<SnapshotView> crateApiSnapshot();
 
@@ -358,6 +363,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "select_cue", argNames: ["cueId"]);
 
   @override
+  Future<SnapshotView> crateApiSetOutputDisplay({
+    required int display,
+    String? displayId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(display, serializer);
+          sse_encode_opt_String(displayId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_snapshot_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSetOutputDisplayConstMeta,
+        argValues: [display, displayId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetOutputDisplayConstMeta => const TaskConstMeta(
+    debugName: "set_output_display",
+    argNames: ["display", "displayId"],
+  );
+
+  @override
   Future<SnapshotView> crateApiSnapshot() {
     return handler.executeNormal(
       NormalTask(
@@ -366,7 +405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -393,7 +432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -420,7 +459,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -602,11 +641,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ScreenView dco_decode_screen_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ScreenView(
       role: dco_decode_String(arr[0]),
       display: dco_decode_i_32(arr[1]),
+      displayId: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -881,7 +921,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_role = sse_decode_String(deserializer);
     var var_display = sse_decode_i_32(deserializer);
-    return ScreenView(role: var_role, display: var_display);
+    var var_displayId = sse_decode_opt_String(deserializer);
+    return ScreenView(
+      role: var_role,
+      display: var_display,
+      displayId: var_displayId,
+    );
   }
 
   @protected
@@ -1114,6 +1159,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.role, serializer);
     sse_encode_i_32(self.display, serializer);
+    sse_encode_opt_String(self.displayId, serializer);
   }
 
   @protected

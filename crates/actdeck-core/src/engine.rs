@@ -120,6 +120,7 @@ pub struct DeckPageSnapshot {
 pub struct ScreenSnapshot {
     pub role: String,
     pub display: i32,
+    pub display_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +181,22 @@ impl Engine {
 
     pub fn show(&self) -> &Show {
         &self.show
+    }
+
+    /// Point the main screen output at a display. `display_id` is the stable OS
+    /// identifier; the index is the fallback when the id is missing.
+    pub fn set_output_display(&mut self, display: i32, display_id: Option<String>) {
+        if self.show.outputs.screens.is_empty() {
+            self.show.outputs.screens.push(ScreenOutput {
+                role: "main".to_string(),
+                display,
+                display_id,
+            });
+            return;
+        }
+        let screen = &mut self.show.outputs.screens[0];
+        screen.display = display;
+        screen.display_id = display_id;
     }
 
     pub fn next_cue_id(&self) -> Option<&str> {
@@ -427,6 +444,7 @@ impl Engine {
                 .map(|screen: &ScreenOutput| ScreenSnapshot {
                     role: screen.role.clone(),
                     display: screen.display,
+                    display_id: screen.display_id.clone(),
                 })
                 .collect(),
         };
@@ -738,5 +756,23 @@ mod tests {
         assert!(!snapshot.deck_pages.is_empty());
         assert!(snapshot.next_cue_id.is_some());
         assert_eq!(snapshot.last_event, "Sẵn sàng. Bấm GO để bắt đầu.");
+    }
+
+    #[test]
+    fn output_display_is_saved_in_the_show() {
+        let mut engine = Engine::new(Show::demo());
+        engine.set_output_display(2, Some("MONITOR\\TEST".to_string()));
+
+        let screen = &engine.snapshot(0).outputs.screens[0];
+        assert_eq!(screen.display, 2);
+        assert_eq!(screen.display_id.as_deref(), Some("MONITOR\\TEST"));
+
+        let serialized = serde_json::to_string(engine.show()).unwrap();
+        let restored: Show = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored.outputs.screens[0].display, 2);
+        assert_eq!(
+            restored.outputs.screens[0].display_id.as_deref(),
+            Some("MONITOR\\TEST")
+        );
     }
 }

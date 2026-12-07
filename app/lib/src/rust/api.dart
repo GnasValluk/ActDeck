@@ -35,6 +35,16 @@ Future<SnapshotView> previousCue() =>
 Future<SnapshotView> selectCue({required String cueId}) =>
     RustLib.instance.api.crateApiSelectCue(cueId: cueId);
 
+/// Choose which display the fullscreen output uses. The id is the stable OS
+/// display identifier, saved with the show.
+Future<SnapshotView> setOutputDisplay({
+  required int display,
+  String? displayId,
+}) => RustLib.instance.api.crateApiSetOutputDisplay(
+  display: display,
+  displayId: displayId,
+);
+
 /// Stop every running cue immediately (PANIC). Audio fades out over the show's
 /// configured panic fade instead of cutting with a click.
 Future<SnapshotView> panicAll() => RustLib.instance.api.crateApiPanicAll();
@@ -272,11 +282,12 @@ class PadView {
 class ScreenView {
   final String role;
   final int display;
+  final String? displayId;
 
-  const ScreenView({required this.role, required this.display});
+  const ScreenView({required this.role, required this.display, this.displayId});
 
   @override
-  int get hashCode => role.hashCode ^ display.hashCode;
+  int get hashCode => role.hashCode ^ display.hashCode ^ displayId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -284,7 +295,8 @@ class ScreenView {
       other is ScreenView &&
           runtimeType == other.runtimeType &&
           role == other.role &&
-          display == other.display;
+          display == other.display &&
+          displayId == other.displayId;
 }
 
 class SnapshotView {

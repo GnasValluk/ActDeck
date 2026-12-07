@@ -5,8 +5,41 @@
 /// cue change over a [WindowMethodChannel] instead.
 library;
 
+import 'dart:convert';
+
 const outputRole = 'output';
 const outputChannelName = 'actdeck/output';
+
+/// Arguments used to boot the second window. Kept as JSON so the display can
+/// be chosen before the child engine starts.
+class OutputWindowArguments {
+  const OutputWindowArguments({this.display = 1, this.displayId});
+
+  final int display;
+  final String? displayId;
+
+  String encode() => jsonEncode({
+    'role': outputRole,
+    'display': display,
+    'displayId': displayId,
+  });
+
+  /// Accepts the legacy plain `"output"` role as well as JSON arguments.
+  static OutputWindowArguments? tryParse(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    if (raw == outputRole) return const OutputWindowArguments();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || decoded['role'] != outputRole) return null;
+      return OutputWindowArguments(
+        display: (decoded['display'] as num?)?.toInt() ?? 1,
+        displayId: decoded['displayId'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
 /// One cue as rendered by the output window.
 class OutputFrame {

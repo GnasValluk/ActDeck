@@ -58,6 +58,21 @@ class EngineController extends ChangeNotifier {
   Future<void> selectCue(String cueId) =>
       _submit(() => rust.selectCue(cueId: cueId));
 
+  /// Zero-based display index saved in the show (second monitor by default).
+  int get outputDisplay {
+    final screens = _snapshot?.outputs.screens ?? const [];
+    return screens.isEmpty ? 1 : screens.first.display;
+  }
+
+  String? get outputDisplayId {
+    final screens = _snapshot?.outputs.screens ?? const [];
+    return screens.isEmpty ? null : screens.first.displayId;
+  }
+
+  Future<void> setOutputDisplay(int display, {String? displayId}) => _submit(
+    () => rust.setOutputDisplay(display: display, displayId: displayId),
+  );
+
   Future<void> triggerCue(String cueId) => _submit(() async {
     await rust.selectCue(cueId: cueId);
     return rust.go();

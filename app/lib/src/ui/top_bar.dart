@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+
+import '../output/display_utils.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
@@ -10,11 +14,13 @@ class TopBar extends StatelessWidget {
     required this.controller,
     required this.output,
     required this.onToggleOutput,
+    required this.onSelectDisplay,
   });
 
   final EngineController controller;
   final OutputWindowManager output;
   final Future<void> Function() onToggleOutput;
+  final Future<void> Function(int index, String? id) onSelectDisplay;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +120,12 @@ class TopBar extends StatelessWidget {
                 : Icons.cast_connected_rounded,
             label: output.isOpen ? 'Tắt output' : 'Output',
             onTap: onToggleOutput,
+          ),
+          const SizedBox(width: 8),
+          _DisplayMenu(
+            selected: controller.outputDisplay,
+            displayId: controller.outputDisplayId,
+            onSelect: onSelectDisplay,
           ),
           const SizedBox(width: 16),
           _ModeSwitch(
@@ -314,6 +326,155 @@ class _ModeOption extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks the display the fullscreen output opens on. Displays are listed in the
+/// same sorted order the output window uses, so the saved index is stable.
+class _DisplayMenu extends StatefulWidget {
+  const _DisplayMenu({
+    required this.selected,
+    required this.displayId,
+    required this.onSelect,
+  });
+
+  final int selected;
+  final String? displayId;
+  final Future<void> Function(int index, String? id) onSelect;
+
+  @override
+  State<_DisplayMenu> createState() => _DisplayMenuState();
+}
+
+class _DisplayMenuState extends State<_DisplayMenu> {
+  List<Display> _displays = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    List<Display> displays;
+    try {
+      displays = sortedDisplays(await screenRetriever.getAllDisplays());
+    } catch (error) {
+      debugPrint('ActDeck: không lấy được danh sách màn hình: $error');
+      displays = const [];
+    }
+    if (!mounted) return;
+    setState(() {
+      _displays = displays;
+      _loading = false;
+    });
+  }
+
+  /// Resolve the display to show as current. Falls back to the first display
+  /// when the saved index points at a monitor that is no longer attached, which
+  /// matches how the output window falls back.
+  int _indexFor(int selected, String? displayId) {
+    if (displayId != null && displayId.isNotEmpty) {
+      final byId = _displays.indexWhere((display) => display.id == displayId);
+      if (byId >= 0) return byId;
+    }
+    if (selected >= 0 && selected < _displays.length) return selected;
+    return _displays.isEmpty ? -1 : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final index = _indexFor(widget.selected, widget.displayId);
+    final current = index >= 0 && index < _displays.length
+        ? _displays[index]
+        : null;
+    final label = _loading
+        ? 'Màn hình…'
+        : (current == null ? 'Màn hình' : 'MH ${index + 1}');
+
+    return PopupMenuButton<int>(
+      tooltip: current == null ? 'Chọn màn hình output' : displayLabel(current),
+      enabled: !_loading && _displays.isNotEmpty,
+      onSelected: (value) {
+        final display = _displays[value];
+        unawaited(widget.onSelect(value, display.id));
+      },
+      itemBuilder: (context) => [
+        for (var i = 0; i < _displays.length; i++)
+          PopupMenuItem<int>(
+            value: i,
+            child: Row(
+              children: [
+                Icon(
+                  i == index
+                      ? Icons.check_circle_rounded
+                      : Icons.monitor_rounded,
+                  size: 16,
+                  color: i == index ? ActDeckTheme.accent : ActDeckTheme.muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Màn hình ${i + 1}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        displayLabel(_displays[i]),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: ActDeckTheme.muted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: ActDeckTheme.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.monitor_rounded,
+              size: 16,
+              color: ActDeckTheme.muted,
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: const TextStyle(
+                color: ActDeckTheme.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 16,
+              color: ActDeckTheme.muted,
             ),
           ],
         ),

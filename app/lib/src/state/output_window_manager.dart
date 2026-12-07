@@ -21,9 +21,12 @@ class OutputWindowManager extends ChangeNotifier {
   StreamSubscription<void>? _windowsSubscription;
   String? _lastKey;
   String? _error;
+  int _display = 1;
+  String? _displayId;
 
   bool get isOpen => _controller != null;
   String? get error => _error;
+  int get display => _display;
 
   OutputWindowManager() {
     _windowsSubscription = onWindowsChanged.listen((_) => _checkAlive());
@@ -31,11 +34,20 @@ class OutputWindowManager extends ChangeNotifier {
 
   Future<void> toggle() => isOpen ? close() : open();
 
-  Future<bool> open() async {
+  Future<bool> open({int? display, String? displayId}) async {
+    if (display != null) _display = display;
+    if (displayId != null) _displayId = displayId;
     if (isOpen) return true;
     try {
+      final arguments = OutputWindowArguments(
+        display: _display,
+        displayId: _displayId,
+      );
       final controller = await WindowController.create(
-        const WindowConfiguration(arguments: outputRole, hiddenAtLaunch: false),
+        WindowConfiguration(
+          arguments: arguments.encode(),
+          hiddenAtLaunch: false,
+        ),
       );
       _controller = controller;
       _lastKey = null;
@@ -46,6 +58,22 @@ class OutputWindowManager extends ChangeNotifier {
       _error = 'Không mở được cửa sổ output: $error';
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Remember the chosen display and move an already open output window.
+  Future<void> selectDisplay(int index, String? id) async {
+    _display = index;
+    _displayId = id;
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      await controller.invokeMethod<void>('display', {
+        'index': index,
+        'id': id,
+      });
+    } catch (error) {
+      debugPrint('ActDeck output: set display failed: $error');
     }
   }
 
@@ -107,7 +135,9 @@ class OutputWindowManager extends ChangeNotifier {
     if (_controller == null) return;
     try {
       final windows = await WindowController.getAll();
-      final alive = windows.any((window) => window.arguments == outputRole);
+      final alive = windows.any(
+        (window) => OutputWindowArguments.tryParse(window.arguments) != null,
+      );
       if (!alive) {
         _controller = null;
         _lastKey = null;

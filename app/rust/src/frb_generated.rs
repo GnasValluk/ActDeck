@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1913424782;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 300191524;
 
 // Section: executor
 
@@ -334,6 +334,41 @@ fn wire__crate__api__select_cue_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::select_cue(api_cue_id))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__set_output_display_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_output_display",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_display = <i32>::sse_decode(&mut deserializer);
+            let api_display_id = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::set_output_display(api_display, api_display_id))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -684,9 +719,11 @@ impl SseDecode for crate::api::ScreenView {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_role = <String>::sse_decode(deserializer);
         let mut var_display = <i32>::sse_decode(deserializer);
+        let mut var_displayId = <Option<String>>::sse_decode(deserializer);
         return crate::api::ScreenView {
             role: var_role,
             display: var_display,
+            display_id: var_displayId,
         };
     }
 }
@@ -770,9 +807,10 @@ fn pde_ffi_dispatcher_primary_impl(
         7 => wire__crate__api__previous_cue_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__save_show_impl(port, ptr, rust_vec_len, data_len),
         9 => wire__crate__api__select_cue_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__snapshot_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__start_demo_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__tick_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__set_output_display_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__snapshot_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__start_demo_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__tick_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -905,6 +943,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ScreenView {
         [
             self.role.into_into_dart().into_dart(),
             self.display.into_into_dart().into_dart(),
+            self.display_id.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1128,6 +1167,7 @@ impl SseEncode for crate::api::ScreenView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.role, serializer);
         <i32>::sse_encode(self.display, serializer);
+        <Option<String>>::sse_encode(self.display_id, serializer);
     }
 }
 

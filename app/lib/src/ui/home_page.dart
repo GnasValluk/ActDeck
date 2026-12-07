@@ -32,13 +32,21 @@ class _HomePageState extends State<HomePage> {
     _controller = EngineController();
     _output = OutputWindowManager();
     _controller.addListener(_syncOutput);
-    _controller.initialize();
-    if (widget.openOutput) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await _output.open();
-        _syncOutput();
-      });
-    }
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    await _controller.initialize();
+    if (!mounted || !widget.openOutput) return;
+    await _output.selectDisplay(
+      _controller.outputDisplay,
+      _controller.outputDisplayId,
+    );
+    await _output.open(
+      display: _controller.outputDisplay,
+      displayId: _controller.outputDisplayId,
+    );
+    _syncOutput();
   }
 
   @override
@@ -69,6 +77,13 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// Persist the chosen display in the show and move an open output window.
+  Future<void> _selectDisplay(int index, String? id) async {
+    await _controller.setOutputDisplay(index, displayId: id);
+    await _output.selectDisplay(index, id);
+    _syncOutput();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -86,6 +101,7 @@ class _HomePageState extends State<HomePage> {
                     controller: _controller,
                     output: _output,
                     onToggleOutput: _toggleOutput,
+                    onSelectDisplay: _selectDisplay,
                   ),
                   if (_controller.error != null)
                     _ErrorBanner(

@@ -10,3 +10,6 @@ description = "Domain model and cue engine for ActDeck"
 [dependencies]
 serde.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
