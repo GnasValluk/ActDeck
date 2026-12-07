@@ -1,0 +1,277 @@
+//! FFI API used by the Flutter app.
+//!
+//! The engine is a process-wide singleton: UI commands mutate it and receive a
+//! complete snapshot to render. Keeping the API command/snapshot based avoids
+//! exposing Rust lifetimes and opaque handles to Dart.
+
+use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::time::Instant;
+
+use actdeck_core::{
+    ActSnapshot as CoreActSnapshot, CueSnapshot as CoreCueSnapshot,
+    DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot,
+    PadSnapshot as CorePadSnapshot, Show,
+};
+use actdeck_storage::ShowPackage;
+
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+static ENGINE: LazyLock<Mutex<Engine>> = LazyLock::new(|| Mutex::new(Engine::new(Show::demo())));
+
+fn now_ms() -> u32 {
+    START.elapsed().as_millis().min(u32::MAX as u128) as u32
+}
+
+fn lock_engine() -> MutexGuard<'static, Engine> {
+    ENGINE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}
+
+/// App / core version shown in Settings.
+pub fn app_version() -> String {
+    format!("ActDeck {}", env!("CARGO_PKG_VERSION"))
+}
+
+/// Rebuild the in-memory engine with the built-in demo show.
+pub fn start_demo() -> SnapshotView {
+    let mut engine = lock_engine();
+    *engine = Engine::new(Show::demo());
+    snapshot_view(&engine, now_ms())
+}
+
+/// Current state of the show.
+pub fn snapshot() -> SnapshotView {
+    let engine = lock_engine();
+    snapshot_view(&engine, now_ms())
+}
+
+/// Run the cue under the cursor.
+pub fn go() -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.go(now);
+    snapshot_view(&engine, now)
+}
+
+/// Finish cues / trigger auto cues. Call this from a periodic UI timer.
+pub fn tick() -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.tick(now);
+    snapshot_view(&engine, now)
+}
+
+/// Select the next cue without playing it.
+pub fn next_cue() -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.next();
+    snapshot_view(&engine, now)
+}
+
+/// Select the previous cue without playing it.
+pub fn previous_cue() -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.previous();
+    snapshot_view(&engine, now)
+}
+
+/// Jump to a cue.
+pub fn select_cue(cue_id: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.select(&cue_id);
+    snapshot_view(&engine, now)
+}
+
+/// Stop every running cue immediately (PANIC).
+pub fn panic_all() -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.panic(now);
+    snapshot_view(&engine, now)
+}
+
+/// Save the current show into an `.actdeck` package directory.
+pub fn save_show(path: String) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let engine = lock_engine();
+    ShowPackage::create(&path, engine.show()).map_err(|error| error.to_string())?;
+    Ok(snapshot_view(&engine, now))
+}
+
+/// Load a show from an `.actdeck` package directory.
+pub fn load_show(path: String) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let package = ShowPackage::open(&path).map_err(|error| error.to_string())?;
+    let show = package.load().map_err(|error| error.to_string())?;
+    let mut engine = lock_engine();
+    *engine = Engine::new(show);
+    Ok(snapshot_view(&engine, now))
+}
+
+// ---------------------------------------------------------------------------
+// DTOs for Flutter
+// ---------------------------------------------------------------------------
+
+pub struct SnapshotView {
+    pub show_id: String,
+    pub show_name: String,
+    pub total_cues: u32,
+    pub next_cue_id: Option<String>,
+    pub next_cue_name: Option<String>,
+    pub playing: Vec<String>,
+    pub panic_active: bool,
+    pub panic_fade_sec: f64,
+    pub last_event: String,
+    pub acts: Vec<ActView>,
+    pub deck_pages: Vec<DeckPageView>,
+    pub outputs: OutputsView,
+}
+
+pub struct ActView {
+    pub id: String,
+    pub name: String,
+    pub notes: String,
+    pub estimated_minutes: u32,
+    pub cues: Vec<CueView>,
+}
+
+pub struct CueView {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub kind_label: String,
+    pub color: String,
+    pub state: String,
+    pub state_label: String,
+    pub duration_secs: f64,
+    pub elapsed_secs: f64,
+    pub remaining_secs: f64,
+    pub media: Option<String>,
+    pub hotkey: Option<String>,
+    pub notes: String,
+    pub text: Option<String>,
+    pub volume: f64,
+    pub fade_in: f64,
+    pub fade_out: f64,
+    pub looped: bool,
+    pub trigger_label: String,
+    pub is_next: bool,
+}
+
+pub struct DeckPageView {
+    pub id: String,
+    pub name: String,
+    pub pads: Vec<PadView>,
+}
+
+pub struct PadView {
+    pub id: String,
+    pub label: String,
+    pub key: Option<String>,
+    pub color: String,
+    pub cue_id: Option<String>,
+    pub cue_name: String,
+    pub is_playing: bool,
+}
+
+pub struct OutputsView {
+    pub audio_device: String,
+    pub screens: Vec<ScreenView>,
+}
+
+pub struct ScreenView {
+    pub role: String,
+    pub display: i32,
+}
+
+fn snapshot_view(engine: &Engine, now_ms: u32) -> SnapshotView {
+    let snapshot: EngineSnapshot = engine.snapshot(now_ms);
+    SnapshotView {
+        show_id: snapshot.show_id,
+        show_name: snapshot.show_name,
+        total_cues: snapshot.total_cues,
+        next_cue_id: snapshot.next_cue_id,
+        next_cue_name: snapshot.next_cue_name,
+        playing: snapshot.playing,
+        panic_active: snapshot.panic_active,
+        panic_fade_sec: snapshot.panic_fade_sec,
+        last_event: snapshot.last_event,
+        acts: snapshot.acts.into_iter().map(act_view).collect(),
+        deck_pages: snapshot.deck_pages.into_iter().map(deck_view).collect(),
+        outputs: OutputsView {
+            audio_device: snapshot.outputs.audio_device,
+            screens: snapshot
+                .outputs
+                .screens
+                .into_iter()
+                .map(|screen| ScreenView {
+                    role: screen.role,
+                    display: screen.display,
+                })
+                .collect(),
+        },
+    }
+}
+
+fn act_view(act: CoreActSnapshot) -> ActView {
+    ActView {
+        id: act.id,
+        name: act.name,
+        notes: act.notes,
+        estimated_minutes: act.estimated_minutes,
+        cues: act.cues.into_iter().map(cue_view).collect(),
+    }
+}
+
+fn cue_view(cue: CoreCueSnapshot) -> CueView {
+    CueView {
+        id: cue.id,
+        name: cue.name,
+        kind: cue.kind,
+        kind_label: cue.kind_label,
+        color: cue.color,
+        state: cue.state,
+        state_label: cue.state_label,
+        duration_secs: cue.duration_secs,
+        elapsed_secs: cue.elapsed_secs,
+        remaining_secs: cue.remaining_secs,
+        media: cue.media,
+        hotkey: cue.hotkey,
+        notes: cue.notes,
+        text: cue.text,
+        volume: cue.volume,
+        fade_in: cue.fade_in,
+        fade_out: cue.fade_out,
+        looped: cue.looped,
+        trigger_label: cue.trigger_label,
+        is_next: cue.is_next,
+    }
+}
+
+fn deck_view(page: CoreDeckPageSnapshot) -> DeckPageView {
+    DeckPageView {
+        id: page.id,
+        name: page.name,
+        pads: page.pads.into_iter().map(pad_view).collect(),
+    }
+}
+
+fn pad_view(pad: CorePadSnapshot) -> PadView {
+    PadView {
+        id: pad.id,
+        label: pad.label,
+        key: pad.key,
+        color: pad.color,
+        cue_id: pad.cue_id,
+        cue_name: pad.cue_name,
+        is_playing: pad.is_playing,
+    }
+}

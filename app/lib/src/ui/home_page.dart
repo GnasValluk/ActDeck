@@ -1,0 +1,332 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../state/engine_controller.dart';
+import '../theme.dart';
+import 'cue_list_panel.dart';
+import 'deck_panel.dart';
+import 'inspector_panel.dart';
+import 'library_panel.dart';
+import 'preview_panel.dart';
+import 'top_bar.dart';
+import 'transport_bar.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  late final EngineController _controller;
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = EngineController();
+    _controller.initialize();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final snapshot = _controller.snapshot;
+        return Scaffold(
+          body: Focus(
+            autofocus: true,
+            child: CallbackShortcuts(
+              bindings: _shortcuts(),
+              child: Column(
+                children: [
+                  TopBar(controller: _controller),
+                  if (_controller.error != null)
+                    _ErrorBanner(
+                      message: _controller.error!,
+                      onClose: _controller.clearError,
+                    ),
+                  Expanded(
+                    child: snapshot == null
+                        ? const _BootScreen()
+                        : LayoutBuilder(
+                            builder: (context, constraints) {
+                              final showLibrary =
+                                  !_controller.showMode &&
+                                  constraints.maxWidth >= 1120;
+                              final showRight = constraints.maxWidth >= 880;
+                              final showInspector =
+                                  showRight && !_controller.showMode;
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (showLibrary)
+                                    SizedBox(
+                                      width: 252,
+                                      child: LibraryPanel(
+                                        controller: _controller,
+                                      ),
+                                    ),
+                                  Expanded(child: _center()),
+                                  if (showRight)
+                                    SizedBox(
+                                      width: 326,
+                                      child: Column(
+                                        children: [
+                                          SizedBox(
+                                            height: 214,
+                                            child: PreviewPanel(
+                                              controller: _controller,
+                                            ),
+                                          ),
+                                          if (showInspector)
+                                            Expanded(
+                                              child: InspectorPanel(
+                                                controller: _controller,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                  ),
+                  TransportBar(controller: _controller),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _center() {
+    final snapshot = _controller.snapshot;
+    final cueCount = snapshot?.totalCues ?? 0;
+    return Container(
+      decoration: const BoxDecoration(
+        color: ActDeckTheme.background,
+        border: Border(
+          left: BorderSide(color: ActDeckTheme.border),
+          right: BorderSide(color: ActDeckTheme.border),
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: ActDeckTheme.border)),
+            ),
+            child: Row(
+              children: [
+                _TabButton(
+                  label: 'CUE LIST',
+                  icon: Icons.format_list_numbered_rounded,
+                  selected: _tab == 0,
+                  onTap: () => setState(() => _tab = 0),
+                ),
+                const SizedBox(width: 6),
+                _TabButton(
+                  label: 'DECK',
+                  icon: Icons.grid_view_rounded,
+                  selected: _tab == 1,
+                  onTap: () => setState(() => _tab = 1),
+                ),
+                const Spacer(),
+                Text(
+                  '$cueCount cue · ${snapshot?.acts.length ?? 0} act',
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _tab == 0
+                ? CueListPanel(controller: _controller)
+                : DeckPanel(controller: _controller),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Map<ShortcutActivator, VoidCallback> _shortcuts() {
+    final bindings = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.space): _controller.go,
+      const SingleActivator(LogicalKeyboardKey.arrowRight): _controller.next,
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): _controller.previous,
+      const SingleActivator(LogicalKeyboardKey.escape): _controller.panic,
+      const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+          _controller.save,
+    };
+    for (final page in _controller.snapshot?.deckPages ?? const []) {
+      for (final pad in page.pads) {
+        final key = _keyForLabel(pad.key);
+        final cueId = pad.cueId;
+        if (key != null && cueId != null) {
+          bindings[SingleActivator(key)] = () => _controller.triggerCue(cueId);
+        }
+      }
+    }
+    return bindings;
+  }
+
+  LogicalKeyboardKey? _keyForLabel(String? label) {
+    switch (label?.toUpperCase()) {
+      case 'F1':
+        return LogicalKeyboardKey.f1;
+      case 'F2':
+        return LogicalKeyboardKey.f2;
+      case 'F3':
+        return LogicalKeyboardKey.f3;
+      case 'F4':
+        return LogicalKeyboardKey.f4;
+      case 'F5':
+        return LogicalKeyboardKey.f5;
+      case 'F6':
+        return LogicalKeyboardKey.f6;
+      case 'F7':
+        return LogicalKeyboardKey.f7;
+      case 'F8':
+        return LogicalKeyboardKey.f8;
+      default:
+        return null;
+    }
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(7),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? ActDeckTheme.surfaceHigh : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: selected ? ActDeckTheme.border : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? ActDeckTheme.accent : ActDeckTheme.muted,
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? ActDeckTheme.text : ActDeckTheme.muted,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onClose});
+
+  final String message;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFF3F1212),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            color: ActDeckTheme.red,
+            size: 17,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(color: Color(0xFFFECACA), fontSize: 12),
+            ),
+          ),
+          IconButton(
+            onPressed: onClose,
+            icon: const Icon(Icons.close_rounded, size: 16),
+            color: const Color(0xFFFECACA),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BootScreen extends StatelessWidget {
+  const _BootScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: ActDeckTheme.accent,
+            ),
+          ),
+          SizedBox(height: 18),
+          Text(
+            'Đang khởi động Rust core…',
+            style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}

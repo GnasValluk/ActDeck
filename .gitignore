@@ -1,0 +1,72 @@
+# ---------------------------------------------------------------------------
+# Local-only files. NEVER commit these.
+# ---------------------------------------------------------------------------
+plan.md
+plan-*.md
+plan_*.md
+planning/
+scratch/
+tmp/
+temp/
+.local/
+*.local
+*.local.md
+.opencode/
+.env
+.env.*
+*.log
+
+# ---------------------------------------------------------------------------
+# Rust
+# ---------------------------------------------------------------------------
+target/
+**/target/
+*.pdb
+*.profraw
+
+# ---------------------------------------------------------------------------
+# Flutter / Dart
+# ---------------------------------------------------------------------------
+.dart_tool/
+**/.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+**/build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+app/android/.gradle/
+app/android/local.properties
+app/android/app/debug/
+app/android/app/profile/
+app/android/app/release/
+app/ios/Flutter/Flutter.framework
+app/ios/Flutter/Flutter.podspec
+app/ios/Flutter/ephemeral/
+app/macos/Flutter/ephemeral/
+app/windows/flutter/ephemeral/
+app/linux/flutter/ephemeral/
+app/.flutter-plugins*
+app/.metadata
+coverage/
+lcov.info
+
+# ---------------------------------------------------------------------------
+# IDE / OS
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# Show packages / media produced while testing
+# ---------------------------------------------------------------------------
+*.actdeck
+!fixtures/**/*.actdeck
+fixtures/media/generated/

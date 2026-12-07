@@ -1,0 +1,19 @@
+[package]
+name = "actdeck_ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Flutter FFI bridge for ActDeck"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+actdeck-core = { path = "../../crates/actdeck-core" }
+actdeck-storage = { path = "../../crates/actdeck-storage" }
+flutter_rust_bridge = "=2.13.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

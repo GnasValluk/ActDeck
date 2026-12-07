@@ -1,0 +1,70 @@
+# ActDeck
+
+**Soundboard + cue list + màn hình trình chiếu cho văn nghệ và concert.**
+
+ActDeck giúp bạn kéo nhạc/hình/video vào, xếp thành kịch bản, bấm **GO** là chạy —
+giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ thuật.
+
+- **UI:** Flutter (Windows/macOS ưu tiên, mobile làm remote)
+- **Core:** Rust — nguồn sự thật duy nhất của trạng thái show
+- **Cầu nối:** `flutter_rust_bridge`
+- **Offline-first**, không cần mạng khi chạy show
+
+> Trạng thái hiện tại: **Phase 0 → đầu Phase 1**. Đã có Rust cue engine có test,
+> lưu/mở show package, protocol remote, và Flutter UI demo chạy được.
+> Xem [`docs/STATUS.md`](docs/STATUS.md).
+
+## Tính năng đã có
+
+- Show → Act → Cue, cue list chạy bằng GO / Next / Prev
+- Cue engine state machine: `Idle → Ready → Playing → Done`
+- Auto-continue & auto-follow (có delay), PANIC dừng tất cả
+- Deck pad, chọn thiết bị output (model)
+- Lưu/mở show package `.actdeck` (`show.json` + `media/`)
+- Remote protocol + HTTP server skeleton (axum)
+- Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
+- Rust unit test cho engine, storage, audio fade, media
+
+## Cài đặt & chạy
+
+Yêu cầu: Flutter 3.41+, Rust 1.85+, Visual Studio Build Tools (Windows).
+
+> **Windows:** Flutter cần quyền tạo symlink cho plugin. Bật **Developer Mode**
+> (Settings → System → For developers) hoặc dùng terminal có quyền Administrator.
+> Nếu không bật được, xem cách tạo junction thủ công trong [`Agent.md`](Agent.md).
+
+```powershell
+# Rust core
+cargo test --workspace
+cargo run -p actdeck-cli -- demo
+
+# Flutter app
+cd app
+flutter pub get
+flutter run -d windows
+flutter build windows --debug
+```
+
+## Cấu trúc
+
+```
+app/                 Flutter app + crate FFI (app/rust)
+crates/
+  actdeck-core/      model, cue engine, scheduler/state
+  actdeck-audio/     mixer, fade, backend abstraction
+  actdeck-media/     nhận diện media, probe, waveform
+  actdeck-storage/   lưu/mở show package
+  actdeck-remote/    protocol + HTTP server cho remote
+  actdeck-io/        MIDI/OSC skeleton
+  actdeck-cli/       chạy show demo trong terminal
+docs/                kiến trúc, trạng thái, protocol
+```
+
+## Ghi chú cho contributor
+
+Đọc [`Agent.md`](Agent.md) trước khi sửa code. File kế hoạch (`plan.md`) và các file
+nháp là **local-only**, không commit (đã nằm trong `.gitignore`).
+
+## Giấy phép
+
+MIT — xem [`LICENSE`](LICENSE).
