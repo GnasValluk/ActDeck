@@ -22,8 +22,8 @@ app/                 Flutter app (desktop + mobile)
   rust/              crate FFI do flutter_rust_bridge sinh ra
 crates/
   actdeck-core/      model, cue engine, scheduler, state
-  actdeck-audio/     mixer, fade, backend abstraction
-  actdeck-media/     nhận diện media, probe, waveform (dần)
+  actdeck-audio/     mixer, fade, backend abstraction + rodio playback thread
+  actdeck-media/     nhận diện media, probe duration, waveform (dần)
   actdeck-storage/   lưu/mở show package
   actdeck-remote/    protocol + WebSocket server cho remote
   actdeck-io/        MIDI/OSC/HTTP (skeleton)
@@ -84,25 +84,26 @@ và terminal không có quyền Administrator, build sẽ báo:
 Building with plugins requires symlink support.
 ```
 
-Cách xử lý tạm (chạy từ thư mục gốc repo, sau `flutter pub get` và trước khi build):
+Cách xử lý tạm (chạy trong `app/`, sau `flutter pub get` và trước khi build):
 
 ```powershell
-$root = (Get-Location).Path
-$targets = @(
-  'app\windows\flutter\ephemeral\.plugin_symlinks',
-  'app\linux\flutter\ephemeral\.plugin_symlinks'
-)
-foreach ($dir in $targets) {
+$json = Get-Content .flutter-plugins-dependencies -Raw | ConvertFrom-Json
+foreach ($platform in @('windows', 'linux')) {
+  $dir = Join-Path (Get-Location) "$platform\flutter\ephemeral\.plugin_symlinks"
   New-Item -ItemType Directory -Path $dir -Force | Out-Null
-  $link = Join-Path $dir 'actdeck_ffi'
-  if (-not (Test-Path $link)) {
-    New-Item -ItemType Junction -Path $link -Target "$root\app\rust_builder" | Out-Null
+  foreach ($plugin in $json.plugins.$platform) {
+    $link = Join-Path $dir $plugin.name
+    $target = $plugin.path.TrimEnd('\')
+    if (Test-Path $link) { cmd /c rmdir $link }
+    New-Item -ItemType Junction -Path $link -Target $target | Out-Null
   }
 }
 ```
 
-Khi `pubspec.yaml` thay đổi, `flutter pub get` có thể xoá junction; chạy lại đoạn trên.
-Cách chuẩn vẫn là bật Developer Mode.
+Phải tạo junction cho **mọi** plugin của cả `windows` và `linux` (Flutter xử lý
+cả hai thư mục nếu tồn tại), không chỉ `actdeck_ffi`. Khi `pubspec.yaml` thay đổi,
+`flutter pub get` có thể xoá junction; chạy lại đoạn trên. Cách chuẩn vẫn là bật
+Developer Mode.
 
 ## Việc cần làm / trạng thái
 

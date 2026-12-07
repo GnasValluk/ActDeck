@@ -19,6 +19,11 @@ class EngineController extends ChangeNotifier {
   Future<void>? _tail;
   Timer? _timer;
 
+  /// Start order of still-active cues, used to pick what goes on stage.
+  /// Snapshots only carry state, so the UI keeps the ordering itself.
+  final Map<String, int> _playingOrder = {};
+  int _orderCounter = 0;
+
   rust.SnapshotView? get snapshot => _snapshot;
   String? get error => _error;
   String get version => _version;
@@ -30,6 +35,7 @@ class EngineController extends ChangeNotifier {
     try {
       _version = await rust.appVersion();
       _snapshot = await rust.startDemo();
+      _trackPlaying(_snapshot!);
     } catch (error) {
       _error = 'Không khởi động được Rust core: $error';
     }
@@ -110,16 +116,53 @@ class EngineController extends ChangeNotifier {
 
   rust.CueView? get selectedCue => cueById(_snapshot?.nextCueId);
 
-  rust.CueView? get playingCue {
+  /// The cue that should be visible on the projector right now.
+  ///
+  /// Several cues can be active at once (background music under a video, for
+  /// example). The stage shows the most recently started visual cue; audio is
+  /// only a fallback when nothing visual is running.
+  rust.CueView? get stageCue {
     final snapshot = _snapshot;
     if (snapshot == null) return null;
+
+    rust.CueView? latestVisual;
+    var visualOrder = -1;
+    rust.CueView? latestAudio;
+    var audioOrder = -1;
+
     for (final act in snapshot.acts) {
       for (final cue in act.cues) {
-        if (cue.state == 'playing' || cue.state == 'paused') return cue;
+        if (cue.state != 'playing' && cue.state != 'paused') continue;
+        final order = _playingOrder[cue.id] ?? 0;
+        if (_isVisualKind(cue.kind) && order >= visualOrder) {
+          latestVisual = cue;
+          visualOrder = order;
+        }
+        if ((cue.kind == 'audio' || cue.kind == 'fade') &&
+            order >= audioOrder) {
+          latestAudio = cue;
+          audioOrder = order;
+        }
       }
     }
-    return null;
+    return latestVisual ?? latestAudio;
   }
+
+  /// Remember when each cue started so the newest visual cue wins the stage.
+  void _trackPlaying(rust.SnapshotView snapshot) {
+    final active = <String>{};
+    for (final act in snapshot.acts) {
+      for (final cue in act.cues) {
+        if (cue.state != 'playing' && cue.state != 'paused') continue;
+        active.add(cue.id);
+        _playingOrder.putIfAbsent(cue.id, () => ++_orderCounter);
+      }
+    }
+    _playingOrder.removeWhere((id, _) => !active.contains(id));
+  }
+
+  static bool _isVisualKind(String kind) =>
+      kind == 'video' || kind == 'image' || kind == 'text';
 
   Future<bool> _submit(
     Future<rust.SnapshotView> Function() action, {
@@ -143,6 +186,7 @@ class EngineController extends ChangeNotifier {
           return;
         }
         _snapshot = result;
+        _trackPlaying(result);
         _error = null;
         completer.complete(true);
       } catch (error) {

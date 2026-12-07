@@ -3,22 +3,78 @@
 //! Usage:
 //!   cargo run -p actdeck-cli            # print demo show
 //!   cargo run -p actdeck-cli -- run     # simulate running the demo show
+//!   cargo run -p actdeck-cli -- play <file>  # play a file for 5 seconds
 
+use actdeck_audio::{AudioEngine, PlayOptions};
 use actdeck_core::{CueState, Engine, Show};
 
 fn main() {
-    let command = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "demo".to_string());
+    let mut args = std::env::args().skip(1);
+    let command = args.next().unwrap_or_else(|| "demo".to_string());
     match command.as_str() {
         "run" => run_demo(),
+        "play" => play_file(args.next()),
         "help" | "--help" | "-h" => print_help(),
         _ => print_show(),
     }
 }
 
 fn print_help() {
-    println!("ActDeck CLI\n  demo  In cấu trúc show demo (mặc định)\n  run   Mô phỏng chạy toàn bộ cue\n  help  Trợ giúp");
+    println!(
+        "ActDeck CLI\n  demo  In cấu trúc show demo (mặc định)\n  run   Mô phỏng chạy toàn bộ cue\n  play <file>  Phát thử file audio 5 giây\n  help  Trợ giúp"
+    );
+}
+
+fn play_file(path: Option<String>) {
+    let Some(path) = path else {
+        println!("Cần đường dẫn file: cargo run -p actdeck-cli -- play <file>");
+        return;
+    };
+
+    let engine = AudioEngine::open();
+    for _ in 0..30 {
+        if engine.status().available {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+
+    let status = engine.status();
+    if !status.available {
+        println!(
+            "✘ Không mở được audio: {}",
+            status.error.unwrap_or_else(|| "không rõ lỗi".to_string())
+        );
+        return;
+    }
+
+    println!(
+        "▶ Thiết bị: {} · buffer {:.0} ms",
+        status.device, status.buffer_ms
+    );
+    if !engine.play(
+        "cli-preview",
+        &path,
+        PlayOptions {
+            duration_secs: Some(5.0),
+            ..PlayOptions::default()
+        },
+    ) {
+        println!("✘ Không gửi được lệnh phát.");
+        return;
+    }
+
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    engine.stop_all();
+    let status = engine.status();
+    if let Some(error) = status.error {
+        println!("✘ {error}");
+    } else {
+        println!(
+            "✔ Đã phát xong (GO → audio {:.1} ms).",
+            status.start_latency_ms
+        );
+    }
 }
 
 fn print_show() {

@@ -8,4 +8,5 @@ authors.workspace = true
 description = "Command line demo runner for ActDeck"
 
 [dependencies]
+actdeck-audio = { path = "../actdeck-audio" }
 actdeck-core = { path = "../actdeck-core" }

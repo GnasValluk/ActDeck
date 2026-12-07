@@ -1,12 +1,16 @@
 //! Media detection and lightweight metadata.
 //!
-//! Real probing (duration, codecs, thumbnails) will use ffmpeg/libmpv in a
-//! background worker. This module keeps the fast, dependency-free part: kind
-//! detection, size, and deterministic waveform placeholders for the UI.
+//! Audio files are probed with Symphonia (the same decoder stack used for
+//! playback), so cue durations come from the real file instead of a guess.
+//! Video/image thumbnails will be added together with the video output window.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -15,6 +19,73 @@ pub enum MediaError {
     Io(#[from] std::io::Error),
     #[error("định dạng không hỗ trợ: {0}")]
     Unsupported(String),
+}
+
+/// Metadata read from an audio container/codec header.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioInfo {
+    /// Duration in seconds when the container exposes it.
+    pub duration_secs: Option<f64>,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub codec: String,
+}
+
+/// Read duration, sample rate and channel count from an audio file.
+///
+/// Only the header is parsed, so this is cheap enough to call when a cue
+/// starts. Files whose container does not expose a frame count report
+/// `duration_secs: None`; the engine then keeps the cue's configured duration.
+pub fn probe_audio(path: impl AsRef<Path>) -> Result<AudioInfo, MediaError> {
+    let path = path.as_ref();
+    let file = std::fs::File::open(path)?;
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(extension) = path.extension().and_then(|extension| extension.to_str()) {
+        hint.with_extension(extension);
+    }
+
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            stream,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|error| MediaError::Unsupported(error.to_string()))?;
+    let format = probed.format;
+    let track = format
+        .default_track()
+        .ok_or_else(|| MediaError::Unsupported("không có track âm thanh".to_string()))?;
+
+    let params = &track.codec_params;
+    let sample_rate = params.sample_rate.unwrap_or(0);
+    let channels = params
+        .channels
+        .map(|channels| channels.count())
+        .unwrap_or(0) as u16;
+    let codec = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+
+    let duration_secs = match (params.n_frames, sample_rate) {
+        (Some(frames), rate) if rate > 0 => Some(frames as f64 / rate as f64),
+        (Some(frames), _) => params.time_base.map(|time_base| {
+            let time = time_base.calc_time(frames);
+            time.seconds as f64 + time.frac
+        }),
+        _ => None,
+    };
+
+    Ok(AudioInfo {
+        duration_secs,
+        sample_rate,
+        channels,
+        codec,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,7 +141,7 @@ pub struct MediaInfo {
     pub duration_hint_secs: Option<f64>,
 }
 
-/// Read basic metadata from disk. Duration is left empty until the prober runs.
+/// Read basic metadata from disk. Audio duration is probed from the header.
 pub fn probe(path: impl AsRef<Path>) -> Result<MediaInfo, MediaError> {
     let path = path.as_ref();
     let metadata = std::fs::metadata(path)?;
@@ -79,13 +150,19 @@ pub fn probe(path: impl AsRef<Path>) -> Result<MediaInfo, MediaError> {
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_string();
+    let kind = MediaKind::from_path(path);
+    let duration_hint_secs = if kind == MediaKind::Audio {
+        probe_audio(path).ok().and_then(|info| info.duration_secs)
+    } else {
+        None
+    };
 
     Ok(MediaInfo {
         path: path.to_string_lossy().replace('\\', "/"),
-        kind: MediaKind::from_path(path),
+        kind,
         file_name,
         size_bytes: metadata.len(),
-        duration_hint_secs: None,
+        duration_hint_secs,
     })
 }
 
@@ -124,6 +201,54 @@ mod tests {
         assert_eq!(MediaKind::from_path("logo.webp"), MediaKind::Image);
         assert_eq!(MediaKind::from_path("lyrics.srt"), MediaKind::Text);
         assert_eq!(MediaKind::from_path("archive.zip"), MediaKind::Unknown);
+    }
+
+    #[test]
+    fn probes_duration_of_a_wav_file() {
+        let path = std::env::temp_dir().join(format!(
+            "actdeck-probe-{}-{}.wav",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        write_silent_wav(&path, 1.0, 8000);
+
+        let info = probe_audio(&path).unwrap();
+        assert_eq!(info.sample_rate, 8000);
+        assert_eq!(info.channels, 1);
+        assert!(
+            (info.duration_secs.unwrap() - 1.0).abs() < 0.01,
+            "duration was {:?}",
+            info.duration_secs
+        );
+
+        let media = probe(&path).unwrap();
+        assert_eq!(media.kind, MediaKind::Audio);
+        assert!(media.duration_hint_secs.unwrap() > 0.9);
+
+        std::fs::remove_file(path).ok();
+    }
+
+    fn write_silent_wav(path: &Path, seconds: f64, sample_rate: u32) {
+        let frames = (seconds * sample_rate as f64).round() as u32;
+        let data_len = frames * 2; // mono, 16-bit
+        let mut bytes = Vec::with_capacity(44 + data_len as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&sample_rate.to_le_bytes());
+        bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        bytes.resize(44 + data_len as usize, 0);
+        std::fs::write(path, bytes).unwrap();
     }
 
     #[test]

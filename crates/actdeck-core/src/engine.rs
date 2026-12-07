@@ -59,6 +59,9 @@ struct Runtime {
     state: CueState,
     started_at_ms: Option<u32>,
     ends_at_ms: Option<u32>,
+    /// Real duration reported by the media prober, replacing the configured
+    /// estimate once the file has been opened.
+    duration_secs: Option<f64>,
 }
 
 /// A cue plus its runtime state, ready for the UI.
@@ -276,6 +279,23 @@ impl Engine {
         self.refresh_ready();
     }
 
+    /// Replace the running cue's estimated duration with the real media
+    /// duration reported by the audio prober. Only affects a cue that is
+    /// currently playing; the end time is moved accordingly.
+    pub fn set_playing_duration(&mut self, cue_id: &str, duration_secs: f64) {
+        let Some(runtime) = self.runtime.get_mut(cue_id) else {
+            return;
+        };
+        if runtime.state != CueState::Playing {
+            return;
+        }
+        let duration = duration_secs.max(0.0);
+        runtime.duration_secs = Some(duration);
+        if let Some(started_at) = runtime.started_at_ms {
+            runtime.ends_at_ms = Some(started_at.saturating_add(secs_to_ms(duration)));
+        }
+    }
+
     /// Jump to a specific cue.
     pub fn select(&mut self, cue_id: &str) -> bool {
         let Some(index) = self
@@ -430,13 +450,16 @@ impl Engine {
     fn cue_snapshot(&self, cue: &Cue, now_ms: u32, next_id: Option<&str>) -> CueSnapshot {
         let runtime = self.runtime.get(&cue.id);
         let state = runtime.map(|r| r.state).unwrap_or(CueState::Idle);
-        let duration = cue.duration_secs();
+        let duration = runtime
+            .and_then(|runtime| runtime.duration_secs)
+            .unwrap_or_else(|| cue.duration_secs());
 
         let (elapsed_secs, remaining_secs) = match runtime {
             Some(Runtime {
                 state: CueState::Playing,
                 started_at_ms: Some(started_at),
                 ends_at_ms: Some(ends_at),
+                ..
             }) => {
                 let elapsed = now_ms.saturating_sub(*started_at) as f64 / 1000.0;
                 let remaining = ends_at.saturating_sub(now_ms) as f64 / 1000.0;
@@ -483,6 +506,7 @@ impl Engine {
         let duration_ms = secs_to_ms(cue.duration_secs());
         let runtime = self.runtime.entry(cue.id.clone()).or_default();
         runtime.started_at_ms = Some(now_ms);
+        runtime.duration_secs = None;
 
         match cue.kind {
             CueKind::Note => {
@@ -637,6 +661,21 @@ mod tests {
         engine.tick(2000);
         assert_eq!(engine.state_of(&first_id), CueState::Playing);
         assert_eq!(engine.state_of(&second_id), CueState::Playing);
+    }
+
+    #[test]
+    fn real_media_duration_replaces_the_estimate() {
+        let (show, first, _) = two_cues();
+        let mut engine = Engine::new(show);
+        engine.go(0);
+
+        engine.set_playing_duration(&first, 2.5);
+        assert_eq!(engine.snapshot(0).acts[0].cues[0].duration_secs, 2.5);
+
+        engine.tick(2_499);
+        assert_eq!(engine.state_of(&first), CueState::Playing);
+        engine.tick(2_500);
+        assert_eq!(engine.state_of(&first), CueState::Done);
     }
 
     #[test]

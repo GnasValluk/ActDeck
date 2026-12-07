@@ -4,11 +4,14 @@
 //! complete snapshot to render. Keeping the API command/snapshot based avoids
 //! exposing Rust lifetimes and opaque handles to Dart.
 
+use std::collections::{BTreeSet, HashSet};
+use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::Instant;
 
+use actdeck_audio::{AudioEngine, PlayOptions};
 use actdeck_core::{
-    ActSnapshot as CoreActSnapshot, CueSnapshot as CoreCueSnapshot,
+    ActSnapshot as CoreActSnapshot, CueKind, CueSnapshot as CoreCueSnapshot,
     DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot,
     PadSnapshot as CorePadSnapshot, Show,
 };
@@ -16,6 +19,14 @@ use actdeck_storage::ShowPackage;
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 static ENGINE: LazyLock<Mutex<Engine>> = LazyLock::new(|| Mutex::new(Engine::new(Show::demo())));
+static AUDIO: LazyLock<AudioEngine> = LazyLock::new(AudioEngine::open);
+/// Root folder of the currently opened `.actdeck` package. `None` means media
+/// paths are resolved relative to the process working directory (demo mode).
+static SHOW_ROOT: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new(None));
+/// Cue ids we already tried to start, so a missing/corrupt file does not retry
+/// on every UI tick.
+static AUDIO_ATTEMPTED: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 fn now_ms() -> u32 {
     START.elapsed().as_millis().min(u32::MAX as u128) as u32
@@ -40,6 +51,11 @@ pub fn app_version() -> String {
 /// Rebuild the in-memory engine with the built-in demo show.
 pub fn start_demo() -> SnapshotView {
     let mut engine = lock_engine();
+    AUDIO.stop_all();
+    clear_attempted();
+    *SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     *engine = Engine::new(Show::demo());
     snapshot_view(&engine, now_ms())
 }
@@ -55,6 +71,7 @@ pub fn go() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.go(now);
+    sync_audio(&mut engine, now);
     snapshot_view(&engine, now)
 }
 
@@ -63,6 +80,7 @@ pub fn tick() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.tick(now);
+    sync_audio(&mut engine, now);
     snapshot_view(&engine, now)
 }
 
@@ -90,11 +108,15 @@ pub fn select_cue(cue_id: String) -> SnapshotView {
     snapshot_view(&engine, now)
 }
 
-/// Stop every running cue immediately (PANIC).
+/// Stop every running cue immediately (PANIC). Audio fades out over the show's
+/// configured panic fade instead of cutting with a click.
 pub fn panic_all() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.panic(now);
+    let fade_ms = (engine.show().panic_fade_sec * 1000.0).max(0.0) as u64;
+    AUDIO.fade_out_all(fade_ms);
+    clear_attempted();
     snapshot_view(&engine, now)
 }
 
@@ -103,6 +125,9 @@ pub fn save_show(path: String) -> Result<SnapshotView, String> {
     let now = now_ms();
     let engine = lock_engine();
     ShowPackage::create(&path, engine.show()).map_err(|error| error.to_string())?;
+    *SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(PathBuf::from(&path));
     Ok(snapshot_view(&engine, now))
 }
 
@@ -111,9 +136,121 @@ pub fn load_show(path: String) -> Result<SnapshotView, String> {
     let now = now_ms();
     let package = ShowPackage::open(&path).map_err(|error| error.to_string())?;
     let show = package.load().map_err(|error| error.to_string())?;
+
+    AUDIO.stop_all();
+    clear_attempted();
+    *SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(package.root().to_path_buf());
+
     let mut engine = lock_engine();
     *engine = Engine::new(show);
     Ok(snapshot_view(&engine, now))
+}
+
+/// Resolve a media path from the show against the package root.
+fn resolve_media(media: &str) -> PathBuf {
+    let path = PathBuf::from(media);
+    if path.is_absolute() {
+        return path;
+    }
+    let root = SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    match root {
+        Some(root) => root.join(path),
+        None => path,
+    }
+}
+
+fn clear_attempted() {
+    AUDIO_ATTEMPTED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
+}
+
+struct PlayRequest {
+    id: String,
+    path: PathBuf,
+    options: PlayOptions,
+}
+
+/// Keep the audio thread in sync with the cue engine:
+/// * start audio for cues that just became active,
+/// * stop voices whose cue is no longer active,
+/// * adopt the real media duration so the progress bar matches the sound.
+///
+/// While PANIC is active the engine already started a fade-out; syncing is
+/// skipped so the fade is not cut short by an immediate stop.
+fn sync_audio(engine: &mut Engine, now_ms: u32) {
+    if engine.panic_active(now_ms) {
+        return;
+    }
+
+    let active = engine.playing_ids();
+    let keep: BTreeSet<String> = active.iter().cloned().collect();
+
+    let mut attempted = AUDIO_ATTEMPTED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    attempted.retain(|id| keep.contains(id));
+
+    let mut requests = Vec::new();
+    for id in &active {
+        if attempted.contains(id) {
+            continue;
+        }
+        let Some(cue) = engine.show().find_cue(id) else {
+            continue;
+        };
+        if cue.kind != CueKind::Audio {
+            continue;
+        }
+        let Some(media) = cue.media.clone() else {
+            continue;
+        };
+
+        attempted.insert(id.clone());
+        let path = resolve_media(&media);
+        if !path.is_file() {
+            continue;
+        }
+
+        let start_secs = cue.params.start_sec.max(0.0);
+        let probed = actdeck_media::probe_audio(&path)
+            .ok()
+            .and_then(|info| info.duration_secs);
+        let duration_secs = cue
+            .params
+            .end_sec
+            .map(|end| (end - start_secs).max(0.0))
+            .or_else(|| probed.map(|seconds| (seconds - start_secs).max(0.0)));
+
+        requests.push(PlayRequest {
+            id: id.clone(),
+            path,
+            options: PlayOptions {
+                volume: cue.params.volume,
+                fade_in_secs: cue.params.fade_in,
+                fade_out_secs: cue.params.fade_out,
+                start_secs,
+                duration_secs,
+                looped: cue.params.looped,
+            },
+        });
+    }
+    drop(attempted);
+
+    for request in requests {
+        if let Some(duration_secs) = request.options.duration_secs {
+            engine.set_playing_duration(&request.id, duration_secs);
+        }
+        AUDIO.play(&request.id, &request.path, request.options);
+    }
+
+    AUDIO.retain(&keep);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,6 +270,12 @@ pub struct SnapshotView {
     pub acts: Vec<ActView>,
     pub deck_pages: Vec<DeckPageView>,
     pub outputs: OutputsView,
+    /// Audio device state for the operator preflight.
+    pub audio_available: bool,
+    pub audio_device: String,
+    pub audio_error: Option<String>,
+    pub audio_start_ms: f64,
+    pub audio_buffer_ms: f64,
 }
 
 pub struct ActView {
@@ -155,6 +298,9 @@ pub struct CueView {
     pub elapsed_secs: f64,
     pub remaining_secs: f64,
     pub media: Option<String>,
+    /// Absolute path resolved against the show package, ready for the UI to
+    /// hand to media_kit / `Image.file`.
+    pub media_path: Option<String>,
     pub hotkey: Option<String>,
     pub notes: String,
     pub text: Option<String>,
@@ -194,6 +340,7 @@ pub struct ScreenView {
 
 fn snapshot_view(engine: &Engine, now_ms: u32) -> SnapshotView {
     let snapshot: EngineSnapshot = engine.snapshot(now_ms);
+    let audio = AUDIO.status();
     SnapshotView {
         show_id: snapshot.show_id,
         show_name: snapshot.show_name,
@@ -218,6 +365,11 @@ fn snapshot_view(engine: &Engine, now_ms: u32) -> SnapshotView {
                 })
                 .collect(),
         },
+        audio_available: audio.available,
+        audio_device: audio.device,
+        audio_error: audio.error,
+        audio_start_ms: audio.start_latency_ms,
+        audio_buffer_ms: audio.buffer_ms,
     }
 }
 
@@ -243,6 +395,10 @@ fn cue_view(cue: CoreCueSnapshot) -> CueView {
         duration_secs: cue.duration_secs,
         elapsed_secs: cue.elapsed_secs,
         remaining_secs: cue.remaining_secs,
+        media_path: cue
+            .media
+            .as_deref()
+            .map(|media| resolve_media(media).to_string_lossy().to_string()),
         media: cue.media,
         hotkey: cue.hotkey,
         notes: cue.notes,

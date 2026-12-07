@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../state/engine_controller.dart';
+import '../state/output_window_manager.dart';
 import '../theme.dart';
 
 class TopBar extends StatelessWidget {
-  const TopBar({super.key, required this.controller});
+  const TopBar({
+    super.key,
+    required this.controller,
+    required this.output,
+    required this.onToggleOutput,
+  });
 
   final EngineController controller;
+  final OutputWindowManager output;
+  final Future<void> Function() onToggleOutput;
 
   @override
   Widget build(BuildContext context) {
@@ -69,13 +77,23 @@ class TopBar extends StatelessWidget {
           _StatusChip(
             icon: controller.panicActive
                 ? Icons.warning_amber_rounded
-                : Icons.circle,
+                : (snapshot?.audioAvailable == false
+                      ? Icons.volume_off_rounded
+                      : Icons.circle),
             label: controller.panicActive
                 ? 'PANIC'
-                : (controller.busy ? 'ĐANG XỬ LÝ' : 'OFFLINE · SẴN SÀNG'),
+                : (controller.busy
+                      ? 'ĐANG XỬ LÝ'
+                      : (snapshot?.audioAvailable == false
+                            ? 'KHÔNG CÓ AUDIO'
+                            : 'AUDIO SẴN SÀNG')),
             color: controller.panicActive
                 ? ActDeckTheme.red
-                : (controller.busy ? ActDeckTheme.yellow : ActDeckTheme.green),
+                : (controller.busy
+                      ? ActDeckTheme.yellow
+                      : (snapshot?.audioAvailable == false
+                            ? ActDeckTheme.red
+                            : ActDeckTheme.green)),
           ),
           const Spacer(),
           _TopButton(
@@ -88,6 +106,14 @@ class TopBar extends StatelessWidget {
             icon: Icons.save_rounded,
             label: 'Lưu',
             onTap: () => _saveShow(context),
+          ),
+          const SizedBox(width: 8),
+          _TopButton(
+            icon: output.isOpen
+                ? Icons.stop_screen_share_rounded
+                : Icons.cast_connected_rounded,
+            label: output.isOpen ? 'Tắt output' : 'Output',
+            onTap: onToggleOutput,
           ),
           const SizedBox(width: 16),
           _ModeSwitch(
@@ -182,6 +208,13 @@ class TopBar extends StatelessWidget {
   }
 
   void _showAbout(BuildContext context) {
+    final audio = controller.snapshot;
+    final audioLine = audio == null
+        ? 'Audio: đang khởi động…'
+        : audio.audioAvailable
+        ? 'Audio: ${audio.audioDevice} · buffer ${audio.audioBufferMs.toStringAsFixed(0)} ms'
+              ' · GO ${audio.audioStartMs.toStringAsFixed(1)} ms'
+        : 'Audio: không có thiết bị (${audio.audioError ?? 'không rõ lỗi'})';
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -191,6 +224,7 @@ class TopBar extends StatelessWidget {
           '${controller.version}\n\n'
           'Soundboard + cue list + màn hình trình chiếu.\n'
           'Rust core · Flutter UI · Offline-first.\n\n'
+          '$audioLine\n\n'
           'Repo: github.com/GnasValluk/ActDeck',
           style: const TextStyle(height: 1.6),
         ),

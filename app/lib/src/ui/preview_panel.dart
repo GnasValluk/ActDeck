@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../rust/api.dart' as rust;
@@ -12,7 +14,7 @@ class PreviewPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cue = controller.playingCue;
+    final cue = controller.stageCue;
     final next = controller.selectedCue;
     return Container(
       color: ActDeckTheme.panel,
@@ -223,45 +225,69 @@ class _PlayingPreview extends StatelessWidget {
       );
     }
 
+    if (cue.kind == 'image' && cue.mediaPath != null) {
+      return Padding(
+        padding: const EdgeInsets.all(10),
+        child: Image.file(
+          File(cue.mediaPath!),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => _VisualPlaceholder(cue: cue, color: color),
+        ),
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              cue.kind == 'text' ? Icons.notes_rounded : Icons.movie_outlined,
-              color: color,
-              size: 34,
-            ),
-            const SizedBox(height: 8),
-            if (cue.text != null && cue.text!.isNotEmpty)
-              Text(
-                cue.text!,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: ActDeckTheme.text,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  height: 1.35,
-                ),
-              )
-            else
-              Text(
-                cue.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-          ],
-        ),
+        child: _VisualPlaceholder(cue: cue, color: color),
       ),
+    );
+  }
+}
+
+class _VisualPlaceholder extends StatelessWidget {
+  const _VisualPlaceholder({required this.cue, required this.color});
+
+  final rust.CueView cue;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          cue.kind == 'text' ? Icons.notes_rounded : Icons.movie_outlined,
+          color: color,
+          size: 34,
+        ),
+        const SizedBox(height: 8),
+        if (cue.text != null && cue.text!.isNotEmpty)
+          Text(
+            cue.text!,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: ActDeckTheme.text,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+            ),
+          )
+        else
+          Text(
+            cue.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+      ],
     );
   }
 }

@@ -10,3 +10,4 @@ description = "Media detection and metadata for ActDeck"
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
+symphonia.workspace = true

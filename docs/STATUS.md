@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật: Phase 0 → đầu Phase 1.
+Cập nhật: Phase 0 → giữa Phase 1.
 
 ## Đã xong
 
@@ -18,16 +18,27 @@ Cập nhật: Phase 0 → đầu Phase 1.
 - [x] CLI demo chạy show trong terminal
 - [x] Build Windows desktop (Debug) chạy được
 - [x] CI: Rust fmt/clippy/test + Flutter analyze/test
+- [x] Phát audio thật bằng rodio (cpal + symphonia), thread riêng, fade in/out
+- [x] Đo độ trễ GO → audio và buffer thiết bị, hiển thị trong UI
+- [x] Probe duration thật từ file audio và đồng bộ progress bar
+- [x] Cửa sổ output thứ hai fullscreen (`desktop_multi_window` + `media_kit`)
+- [x] Output phát video/ảnh/text; preview hiển thị ảnh thật
+- [x] Chọn đúng cue ra sân khấu (video/ảnh/text mới nhất thay vì nhạc nền)
+- [x] Mở/đóng output bằng nút hoặc `Ctrl+Shift+O`
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Phát audio thật (cpal/kira) + đo độ trễ GO < 50 ms
-- [ ] Phát video/ảnh qua `media_kit`, cửa sổ output thứ hai fullscreen
+- [ ] Chọn màn hình output và lưu vào show
 - [ ] Preload cue kế tiếp
-- [ ] Waveform thật + thumbnail
+- [ ] Waveform thật + thumbnail video, probe duration video
 - [ ] Autosave và khôi phục show sau crash
 - [ ] Remote mobile kết nối Wi-Fi/QR, WebSocket thay polling
 - [ ] Đóng gói cài đặt Windows/macOS + CI release
+
+## Hạn chế đã biết
+
+- Video trong cửa sổ output giải mã software; hardware texture của media_kit
+  không composite được trong Flutter engine thứ hai (Windows).
 
 ## Quyết định kỹ thuật đã chốt
 

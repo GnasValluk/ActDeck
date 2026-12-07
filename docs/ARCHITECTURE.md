@@ -25,13 +25,52 @@ Flutter UI ──command──▶ FFI (flutter_rust_bridge) ──▶ actdeck-co
 UI gọi `tick()` định kỳ (~200 ms) để engine kết thúc cue, kích hoạt auto cue và
 cập nhật thời gian còn lại.
 
+## Audio
+
+`actdeck-audio` mở thiết bị mặc định trên một thread riêng (`actdeck-audio`) và
+giữ `rodio` mixer/player ở đó. UI thread chỉ gửi lệnh nhỏ qua `mpsc`:
+
+```
+FFI ──Play/Stop/Retain/FadeOutAll──▶ audio thread ──▶ cpal
+ │                                        │
+ └──────────── AudioStatus ◀──────────────┘
+```
+
+- `Retain` dừng các voice không còn trong `Engine::playing_ids()`.
+- PANIC gửi `FadeOutAll` theo `panic_fade_sec`; lúc panic đang bật thì FFI không
+  `Retain` để fade không bị cắt.
+- Duration thật lấy từ `actdeck_media::probe_audio` (symphonia) rồi ghi vào
+  engine bằng `set_playing_duration`, nên progress bar khớp với tiếng.
+- Callback realtime không cấp phát bộ nhớ; decode/seek chạy trên audio thread.
+
+## Cửa sổ output
+
+Output là một Flutter engine riêng do `desktop_multi_window` tạo, nên nó có
+plugin registry riêng (`windows/runner/flutter_window.cpp` đăng ký plugin cho
+mọi cửa sổ con).
+
+```
+Operator window ──WindowMethodChannel "actdeck/output"──▶ Output window
+   (Rust snapshot)        (chỉ gửi khi cue đổi)            media_kit / Image.file
+```
+
+- Operator gửi `OutputFrame` (kind, media path, state, color, volume…).
+- Operator tự chọn **stage cue**: cue hình/video/text mới bắt đầu nhất; audio chỉ
+  là fallback khi không có cue hình nào đang chạy. Nhờ vậy nhạc nền không che video.
+- Output tự fullscreen trên màn hình phụ (`screen_retriever` + `window_manager`).
+- Video dùng `media_kit`; ảnh dùng `Image.file`; text/audio có layout riêng.
+- Video trong cửa sổ output giải mã bằng **software** (`enableHardwareAcceleration:
+  false`): texture ANGLE phần cứng không composite được trong Flutter engine thứ
+  hai trên Windows (cửa sổ đen). Một clip 1080p vẫn chạy mượt; tối ưu sau.
+- Cửa sổ đóng thì manager tự phát hiện qua `onWindowsChanged` và cho mở lại.
+
 ## Crate
 
 | Crate | Trách nhiệm |
 | --- | --- |
 | `actdeck-core` | Model, cue state machine, scheduler, snapshot |
-| `actdeck-audio` | Mixer, fade envelope, trait backend âm thanh |
-| `actdeck-media` | Nhận diện loại media, probe metadata, waveform |
+| `actdeck-audio` | Mixer, fade envelope, rodio playback thread, audio status |
+| `actdeck-media` | Nhận diện loại media, probe duration, waveform |
 | `actdeck-storage` | Đọc/ghi show package, atomic save |
 | `actdeck-remote` | Command/state protocol, HTTP server |
 | `actdeck-io` | MIDI/OSC mapping (skeleton) |

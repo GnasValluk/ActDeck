@@ -469,8 +469,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CueView dco_decode_cue_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 21)
+      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
     return CueView(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -483,15 +483,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       elapsedSecs: dco_decode_f_64(arr[8]),
       remainingSecs: dco_decode_f_64(arr[9]),
       media: dco_decode_opt_String(arr[10]),
-      hotkey: dco_decode_opt_String(arr[11]),
-      notes: dco_decode_String(arr[12]),
-      text: dco_decode_opt_String(arr[13]),
-      volume: dco_decode_f_64(arr[14]),
-      fadeIn: dco_decode_f_64(arr[15]),
-      fadeOut: dco_decode_f_64(arr[16]),
-      looped: dco_decode_bool(arr[17]),
-      triggerLabel: dco_decode_String(arr[18]),
-      isNext: dco_decode_bool(arr[19]),
+      mediaPath: dco_decode_opt_String(arr[11]),
+      hotkey: dco_decode_opt_String(arr[12]),
+      notes: dco_decode_String(arr[13]),
+      text: dco_decode_opt_String(arr[14]),
+      volume: dco_decode_f_64(arr[15]),
+      fadeIn: dco_decode_f_64(arr[16]),
+      fadeOut: dco_decode_f_64(arr[17]),
+      looped: dco_decode_bool(arr[18]),
+      triggerLabel: dco_decode_String(arr[19]),
+      isNext: dco_decode_bool(arr[20]),
     );
   }
 
@@ -613,8 +614,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SnapshotView dco_decode_snapshot_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return SnapshotView(
       showId: dco_decode_String(arr[0]),
       showName: dco_decode_String(arr[1]),
@@ -628,6 +629,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       acts: dco_decode_list_act_view(arr[9]),
       deckPages: dco_decode_list_deck_page_view(arr[10]),
       outputs: dco_decode_outputs_view(arr[11]),
+      audioAvailable: dco_decode_bool(arr[12]),
+      audioDevice: dco_decode_String(arr[13]),
+      audioError: dco_decode_opt_String(arr[14]),
+      audioStartMs: dco_decode_f_64(arr[15]),
+      audioBufferMs: dco_decode_f_64(arr[16]),
     );
   }
 
@@ -693,6 +699,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_elapsedSecs = sse_decode_f_64(deserializer);
     var var_remainingSecs = sse_decode_f_64(deserializer);
     var var_media = sse_decode_opt_String(deserializer);
+    var var_mediaPath = sse_decode_opt_String(deserializer);
     var var_hotkey = sse_decode_opt_String(deserializer);
     var var_notes = sse_decode_String(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
@@ -714,6 +721,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       elapsedSecs: var_elapsedSecs,
       remainingSecs: var_remainingSecs,
       media: var_media,
+      mediaPath: var_mediaPath,
       hotkey: var_hotkey,
       notes: var_notes,
       text: var_text,
@@ -891,6 +899,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_acts = sse_decode_list_act_view(deserializer);
     var var_deckPages = sse_decode_list_deck_page_view(deserializer);
     var var_outputs = sse_decode_outputs_view(deserializer);
+    var var_audioAvailable = sse_decode_bool(deserializer);
+    var var_audioDevice = sse_decode_String(deserializer);
+    var var_audioError = sse_decode_opt_String(deserializer);
+    var var_audioStartMs = sse_decode_f_64(deserializer);
+    var var_audioBufferMs = sse_decode_f_64(deserializer);
     return SnapshotView(
       showId: var_showId,
       showName: var_showName,
@@ -904,6 +917,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       acts: var_acts,
       deckPages: var_deckPages,
       outputs: var_outputs,
+      audioAvailable: var_audioAvailable,
+      audioDevice: var_audioDevice,
+      audioError: var_audioError,
+      audioStartMs: var_audioStartMs,
+      audioBufferMs: var_audioBufferMs,
     );
   }
 
@@ -960,6 +978,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.elapsedSecs, serializer);
     sse_encode_f_64(self.remainingSecs, serializer);
     sse_encode_opt_String(self.media, serializer);
+    sse_encode_opt_String(self.mediaPath, serializer);
     sse_encode_opt_String(self.hotkey, serializer);
     sse_encode_String(self.notes, serializer);
     sse_encode_opt_String(self.text, serializer);
@@ -1112,6 +1131,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_act_view(self.acts, serializer);
     sse_encode_list_deck_page_view(self.deckPages, serializer);
     sse_encode_outputs_view(self.outputs, serializer);
+    sse_encode_bool(self.audioAvailable, serializer);
+    sse_encode_String(self.audioDevice, serializer);
+    sse_encode_opt_String(self.audioError, serializer);
+    sse_encode_f_64(self.audioStartMs, serializer);
+    sse_encode_f_64(self.audioBufferMs, serializer);
   }
 
   @protected

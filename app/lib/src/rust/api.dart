@@ -6,7 +6,8 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `act_view`, `cue_view`, `deck_view`, `lock_engine`, `now_ms`, `pad_view`, `snapshot_view`
+// These functions are ignored because they are not marked as `pub`: `act_view`, `clear_attempted`, `cue_view`, `deck_view`, `lock_engine`, `now_ms`, `pad_view`, `resolve_media`, `snapshot_view`, `sync_audio`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlayRequest`
 
 /// App / core version shown in Settings.
 Future<String> appVersion() => RustLib.instance.api.crateApiAppVersion();
@@ -34,7 +35,8 @@ Future<SnapshotView> previousCue() =>
 Future<SnapshotView> selectCue({required String cueId}) =>
     RustLib.instance.api.crateApiSelectCue(cueId: cueId);
 
-/// Stop every running cue immediately (PANIC).
+/// Stop every running cue immediately (PANIC). Audio fades out over the show's
+/// configured panic fade instead of cutting with a click.
 Future<SnapshotView> panicAll() => RustLib.instance.api.crateApiPanicAll();
 
 /// Save the current show into an `.actdeck` package directory.
@@ -92,6 +94,10 @@ class CueView {
   final double elapsedSecs;
   final double remainingSecs;
   final String? media;
+
+  /// Absolute path resolved against the show package, ready for the UI to
+  /// hand to media_kit / `Image.file`.
+  final String? mediaPath;
   final String? hotkey;
   final String notes;
   final String? text;
@@ -114,6 +120,7 @@ class CueView {
     required this.elapsedSecs,
     required this.remainingSecs,
     this.media,
+    this.mediaPath,
     this.hotkey,
     required this.notes,
     this.text,
@@ -138,6 +145,7 @@ class CueView {
       elapsedSecs.hashCode ^
       remainingSecs.hashCode ^
       media.hashCode ^
+      mediaPath.hashCode ^
       hotkey.hashCode ^
       notes.hashCode ^
       text.hashCode ^
@@ -164,6 +172,7 @@ class CueView {
           elapsedSecs == other.elapsedSecs &&
           remainingSecs == other.remainingSecs &&
           media == other.media &&
+          mediaPath == other.mediaPath &&
           hotkey == other.hotkey &&
           notes == other.notes &&
           text == other.text &&
@@ -292,6 +301,13 @@ class SnapshotView {
   final List<DeckPageView> deckPages;
   final OutputsView outputs;
 
+  /// Audio device state for the operator preflight.
+  final bool audioAvailable;
+  final String audioDevice;
+  final String? audioError;
+  final double audioStartMs;
+  final double audioBufferMs;
+
   const SnapshotView({
     required this.showId,
     required this.showName,
@@ -305,6 +321,11 @@ class SnapshotView {
     required this.acts,
     required this.deckPages,
     required this.outputs,
+    required this.audioAvailable,
+    required this.audioDevice,
+    this.audioError,
+    required this.audioStartMs,
+    required this.audioBufferMs,
   });
 
   @override
@@ -320,7 +341,12 @@ class SnapshotView {
       lastEvent.hashCode ^
       acts.hashCode ^
       deckPages.hashCode ^
-      outputs.hashCode;
+      outputs.hashCode ^
+      audioAvailable.hashCode ^
+      audioDevice.hashCode ^
+      audioError.hashCode ^
+      audioStartMs.hashCode ^
+      audioBufferMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -338,5 +364,10 @@ class SnapshotView {
           lastEvent == other.lastEvent &&
           acts == other.acts &&
           deckPages == other.deckPages &&
-          outputs == other.outputs;
+          outputs == other.outputs &&
+          audioAvailable == other.audioAvailable &&
+          audioDevice == other.audioDevice &&
+          audioError == other.audioError &&
+          audioStartMs == other.audioStartMs &&
+          audioBufferMs == other.audioBufferMs;
 }

@@ -1,0 +1,72 @@
+/// Shared contract between the operator window and the output window.
+///
+/// The output window has its own Flutter engine, so it cannot read the Rust
+/// snapshot directly. The operator window forwards one small JSON frame per
+/// cue change over a [WindowMethodChannel] instead.
+library;
+
+const outputRole = 'output';
+const outputChannelName = 'actdeck/output';
+
+/// One cue as rendered by the output window.
+class OutputFrame {
+  const OutputFrame({
+    required this.cueId,
+    required this.kind,
+    required this.name,
+    required this.state,
+    required this.color,
+    this.text,
+    this.mediaPath,
+    this.durationSecs = 0,
+    this.elapsedSecs = 0,
+    this.volume = 1,
+  });
+
+  final String cueId;
+  final String kind;
+  final String name;
+  final String state;
+  final String color;
+  final String? text;
+  final String? mediaPath;
+  final double durationSecs;
+  final double elapsedSecs;
+  final double volume;
+
+  /// Stable identity for change detection. Elapsed time is intentionally
+  /// excluded so the video is not reopened on every UI tick.
+  String get key => '$cueId|$kind|$state|$mediaPath';
+
+  Map<String, dynamic> toJson() => {
+    'cueId': cueId,
+    'kind': kind,
+    'name': name,
+    'state': state,
+    'color': color,
+    'text': text,
+    'mediaPath': mediaPath,
+    'durationSecs': durationSecs,
+    'elapsedSecs': elapsedSecs,
+    'volume': volume,
+  };
+
+  static OutputFrame? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = raw.cast<String, dynamic>();
+    final cueId = map['cueId'] as String?;
+    if (cueId == null) return null;
+    return OutputFrame(
+      cueId: cueId,
+      kind: map['kind'] as String? ?? 'audio',
+      name: map['name'] as String? ?? '',
+      state: map['state'] as String? ?? 'idle',
+      color: map['color'] as String? ?? '#F97316',
+      text: map['text'] as String?,
+      mediaPath: map['mediaPath'] as String?,
+      durationSecs: (map['durationSecs'] as num?)?.toDouble() ?? 0,
+      elapsedSecs: (map['elapsedSecs'] as num?)?.toDouble() ?? 0,
+      volume: (map['volume'] as num?)?.toDouble() ?? 1,
+    );
+  }
+}

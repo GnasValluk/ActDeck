@@ -4,7 +4,10 @@ import 'theme.dart';
 import 'ui/home_page.dart';
 
 class ActDeckApp extends StatelessWidget {
-  const ActDeckApp({super.key});
+  const ActDeckApp({super.key, this.openOutput = false});
+
+  /// Start with the fullscreen output window already open (`--output`).
+  final bool openOutput;
 
   @override
   Widget build(BuildContext context) {
@@ -12,7 +15,7 @@ class ActDeckApp extends StatelessWidget {
       title: 'ActDeck',
       debugShowCheckedModeBanner: false,
       theme: ActDeckTheme.dark(),
-      home: const HomePage(),
+      home: HomePage(openOutput: openOutput),
     );
   }
 }

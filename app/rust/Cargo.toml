@@ -11,7 +11,9 @@ description = "Flutter FFI bridge for ActDeck"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
+actdeck-audio = { path = "../../crates/actdeck-audio" }
 actdeck-core = { path = "../../crates/actdeck-core" }
+actdeck-media = { path = "../../crates/actdeck-media" }
 actdeck-storage = { path = "../../crates/actdeck-storage" }
 flutter_rust_bridge = "=2.13.0"
 

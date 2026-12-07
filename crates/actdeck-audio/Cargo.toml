@@ -9,3 +9,4 @@ description = "Audio primitives (fade, mixer, backend abstraction) for ActDeck"
 
 [dependencies]
 thiserror.workspace = true
+rodio.workspace = true

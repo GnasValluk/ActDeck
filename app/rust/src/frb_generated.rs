@@ -486,6 +486,7 @@ impl SseDecode for crate::api::CueView {
         let mut var_elapsedSecs = <f64>::sse_decode(deserializer);
         let mut var_remainingSecs = <f64>::sse_decode(deserializer);
         let mut var_media = <Option<String>>::sse_decode(deserializer);
+        let mut var_mediaPath = <Option<String>>::sse_decode(deserializer);
         let mut var_hotkey = <Option<String>>::sse_decode(deserializer);
         let mut var_notes = <String>::sse_decode(deserializer);
         let mut var_text = <Option<String>>::sse_decode(deserializer);
@@ -507,6 +508,7 @@ impl SseDecode for crate::api::CueView {
             elapsed_secs: var_elapsedSecs,
             remaining_secs: var_remainingSecs,
             media: var_media,
+            media_path: var_mediaPath,
             hotkey: var_hotkey,
             notes: var_notes,
             text: var_text,
@@ -704,6 +706,11 @@ impl SseDecode for crate::api::SnapshotView {
         let mut var_acts = <Vec<crate::api::ActView>>::sse_decode(deserializer);
         let mut var_deckPages = <Vec<crate::api::DeckPageView>>::sse_decode(deserializer);
         let mut var_outputs = <crate::api::OutputsView>::sse_decode(deserializer);
+        let mut var_audioAvailable = <bool>::sse_decode(deserializer);
+        let mut var_audioDevice = <String>::sse_decode(deserializer);
+        let mut var_audioError = <Option<String>>::sse_decode(deserializer);
+        let mut var_audioStartMs = <f64>::sse_decode(deserializer);
+        let mut var_audioBufferMs = <f64>::sse_decode(deserializer);
         return crate::api::SnapshotView {
             show_id: var_showId,
             show_name: var_showName,
@@ -717,6 +724,11 @@ impl SseDecode for crate::api::SnapshotView {
             acts: var_acts,
             deck_pages: var_deckPages,
             outputs: var_outputs,
+            audio_available: var_audioAvailable,
+            audio_device: var_audioDevice,
+            audio_error: var_audioError,
+            audio_start_ms: var_audioStartMs,
+            audio_buffer_ms: var_audioBufferMs,
         };
     }
 }
@@ -813,6 +825,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::CueView {
             self.elapsed_secs.into_into_dart().into_dart(),
             self.remaining_secs.into_into_dart().into_dart(),
             self.media.into_into_dart().into_dart(),
+            self.media_path.into_into_dart().into_dart(),
             self.hotkey.into_into_dart().into_dart(),
             self.notes.into_into_dart().into_dart(),
             self.text.into_into_dart().into_dart(),
@@ -918,6 +931,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::SnapshotView {
             self.acts.into_into_dart().into_dart(),
             self.deck_pages.into_into_dart().into_dart(),
             self.outputs.into_into_dart().into_dart(),
+            self.audio_available.into_into_dart().into_dart(),
+            self.audio_device.into_into_dart().into_dart(),
+            self.audio_error.into_into_dart().into_dart(),
+            self.audio_start_ms.into_into_dart().into_dart(),
+            self.audio_buffer_ms.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -968,6 +986,7 @@ impl SseEncode for crate::api::CueView {
         <f64>::sse_encode(self.elapsed_secs, serializer);
         <f64>::sse_encode(self.remaining_secs, serializer);
         <Option<String>>::sse_encode(self.media, serializer);
+        <Option<String>>::sse_encode(self.media_path, serializer);
         <Option<String>>::sse_encode(self.hotkey, serializer);
         <String>::sse_encode(self.notes, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
@@ -1127,6 +1146,11 @@ impl SseEncode for crate::api::SnapshotView {
         <Vec<crate::api::ActView>>::sse_encode(self.acts, serializer);
         <Vec<crate::api::DeckPageView>>::sse_encode(self.deck_pages, serializer);
         <crate::api::OutputsView>::sse_encode(self.outputs, serializer);
+        <bool>::sse_encode(self.audio_available, serializer);
+        <String>::sse_encode(self.audio_device, serializer);
+        <Option<String>>::sse_encode(self.audio_error, serializer);
+        <f64>::sse_encode(self.audio_start_ms, serializer);
+        <f64>::sse_encode(self.audio_buffer_ms, serializer);
     }
 }
 

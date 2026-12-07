@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../state/engine_controller.dart';
+import '../state/output_window_manager.dart';
 import '../theme.dart';
 import 'cue_list_panel.dart';
 import 'deck_panel.dart';
@@ -12,7 +13,9 @@ import 'top_bar.dart';
 import 'transport_bar.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.openOutput = false});
+
+  final bool openOutput;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -20,25 +23,56 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final EngineController _controller;
+  late final OutputWindowManager _output;
   int _tab = 0;
 
   @override
   void initState() {
     super.initState();
     _controller = EngineController();
+    _output = OutputWindowManager();
+    _controller.addListener(_syncOutput);
     _controller.initialize();
+    if (widget.openOutput) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _output.open();
+        _syncOutput();
+      });
+    }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncOutput);
+    _output.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _syncOutput() {
+    _output.syncCue(_controller.stageCue);
+  }
+
+  Future<void> _toggleOutput() async {
+    final wasOpen = _output.isOpen;
+    await _output.toggle();
+    _syncOutput();
+    if (!mounted) return;
+    final error = _output.error;
+    if (!wasOpen && error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error),
+          backgroundColor: const Color(0xFF7F1D1D),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _controller,
+      animation: Listenable.merge([_controller, _output]),
       builder: (context, _) {
         final snapshot = _controller.snapshot;
         return Scaffold(
@@ -48,7 +82,11 @@ class _HomePageState extends State<HomePage> {
               bindings: _shortcuts(),
               child: Column(
                 children: [
-                  TopBar(controller: _controller),
+                  TopBar(
+                    controller: _controller,
+                    output: _output,
+                    onToggleOutput: _toggleOutput,
+                  ),
                   if (_controller.error != null)
                     _ErrorBanner(
                       message: _controller.error!,
@@ -175,6 +213,11 @@ class _HomePageState extends State<HomePage> {
       const SingleActivator(LogicalKeyboardKey.escape): _controller.panic,
       const SingleActivator(LogicalKeyboardKey.keyS, control: true):
           _controller.save,
+      const SingleActivator(
+        LogicalKeyboardKey.keyO,
+        control: true,
+        shift: true,
+      ): _toggleOutput,
     };
     for (final page in _controller.snapshot?.deckPages ?? const []) {
       for (final pad in page.pads) {

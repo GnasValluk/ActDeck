@@ -11,7 +11,7 @@ class TransportBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final playing = controller.playingCue;
+    final playing = controller.stageCue;
     final next = controller.selectedCue;
     final time = playing?.remainingSecs ?? next?.durationSecs ?? 0;
     final timeLabel = playing != null ? 'CÒN LẠI' : 'CUE KẾ';
