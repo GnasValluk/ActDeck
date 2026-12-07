@@ -33,10 +33,11 @@ class EngineController extends ChangeNotifier {
     } catch (error) {
       _error = 'Không khởi động được Rust core: $error';
     }
+    if (_disposed) return;
     _notify();
     _timer = Timer.periodic(
       const Duration(milliseconds: 200),
-      (_) => _submit(rust.tick),
+      (_) => _submit(rust.tick, busy: false),
     );
   }
 
@@ -120,7 +121,10 @@ class EngineController extends ChangeNotifier {
     return null;
   }
 
-  Future<bool> _submit(Future<rust.SnapshotView> Function() action) {
+  Future<bool> _submit(
+    Future<rust.SnapshotView> Function() action, {
+    bool busy = true,
+  }) {
     if (_disposed) return Future.value(false);
     final completer = Completer<bool>();
     final next = (_tail ?? Future<void>.value()).then((_) async {
@@ -128,8 +132,10 @@ class EngineController extends ChangeNotifier {
         completer.complete(false);
         return;
       }
-      _busy = true;
-      _notify();
+      if (busy) {
+        _busy = true;
+        _notify();
+      }
       try {
         final result = await action();
         if (_disposed) {
@@ -143,7 +149,7 @@ class EngineController extends ChangeNotifier {
         _error = error.toString().replaceFirst('Exception: ', '');
         completer.complete(false);
       } finally {
-        _busy = false;
+        if (busy) _busy = false;
         _notify();
       }
     });
