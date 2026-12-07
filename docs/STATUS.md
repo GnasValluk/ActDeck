@@ -26,10 +26,10 @@ Cập nhật: Phase 0 → giữa Phase 1.
 - [x] Chọn đúng cue ra sân khấu (video/ảnh/text mới nhất thay vì nhạc nền)
 - [x] Mở/đóng output bằng nút hoặc `Ctrl+Shift+O`
 - [x] Chọn màn hình output trong top bar; lưu index + display id vào show
+- [x] Preload cue audio kế tiếp vào RAM; GO không phải mở file/khởi tạo decoder
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Preload cue kế tiếp
 - [ ] Waveform thật + thumbnail video, probe duration video
 - [ ] Autosave và khôi phục show sau crash
 - [ ] Remote mobile kết nối Wi-Fi/QR, WebSocket thay polling

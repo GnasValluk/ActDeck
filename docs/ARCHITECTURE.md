@@ -41,6 +41,9 @@ FFI ──Play/Stop/Retain/FadeOutAll──▶ audio thread ──▶ cpal
   `Retain` để fade không bị cắt.
 - Duration thật lấy từ `actdeck_media::probe_audio` (symphonia) rồi ghi vào
   engine bằng `set_playing_duration`, nên progress bar khớp với tiếng.
+- Cue audio kế tiếp được decode sẵn vào RAM trên thread `actdeck-preload` ngay
+  khi con trỏ đổi. GO dùng lại buffer (`MemorySource`) nên không mở file hay
+  khởi tạo decoder trên đường tới loa.
 - Callback realtime không cấp phát bộ nhớ; decode/seek chạy trên audio thread.
 
 ## Cửa sổ output

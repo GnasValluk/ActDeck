@@ -27,6 +27,8 @@ static SHOW_ROOT: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new
 /// on every UI tick.
 static AUDIO_ATTEMPTED: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Absolute path already handed to the audio engine for preloading.
+static PRELOAD_KEY: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
 fn now_ms() -> u32 {
     START.elapsed().as_millis().min(u32::MAX as u128) as u32
@@ -57,6 +59,10 @@ pub fn start_demo() -> SnapshotView {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     *engine = Engine::new(Show::demo());
+    *PRELOAD_KEY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    sync_preload(&engine);
     snapshot_view(&engine, now_ms())
 }
 
@@ -72,6 +78,7 @@ pub fn go() -> SnapshotView {
     let mut engine = lock_engine();
     engine.go(now);
     sync_audio(&mut engine, now);
+    sync_preload(&engine);
     snapshot_view(&engine, now)
 }
 
@@ -81,6 +88,7 @@ pub fn tick() -> SnapshotView {
     let mut engine = lock_engine();
     engine.tick(now);
     sync_audio(&mut engine, now);
+    sync_preload(&engine);
     snapshot_view(&engine, now)
 }
 
@@ -89,6 +97,7 @@ pub fn next_cue() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.next();
+    sync_preload(&engine);
     snapshot_view(&engine, now)
 }
 
@@ -97,6 +106,7 @@ pub fn previous_cue() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.previous();
+    sync_preload(&engine);
     snapshot_view(&engine, now)
 }
 
@@ -105,6 +115,7 @@ pub fn select_cue(cue_id: String) -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
     engine.select(&cue_id);
+    sync_preload(&engine);
     snapshot_view(&engine, now)
 }
 
@@ -137,6 +148,10 @@ pub fn save_show(path: String) -> Result<SnapshotView, String> {
     *SHOW_ROOT
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(PathBuf::from(&path));
+    *PRELOAD_KEY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    sync_preload(&engine);
     Ok(snapshot_view(&engine, now))
 }
 
@@ -154,6 +169,10 @@ pub fn load_show(path: String) -> Result<SnapshotView, String> {
 
     let mut engine = lock_engine();
     *engine = Engine::new(show);
+    *PRELOAD_KEY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    sync_preload(&engine);
     Ok(snapshot_view(&engine, now))
 }
 
@@ -178,6 +197,30 @@ fn clear_attempted() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clear();
+}
+
+/// Keep the cue under the engine cursor decoded in RAM. Called after every
+/// command that can move the cursor, so GO does not pay for file I/O or decoder
+/// setup when the next cue is audio.
+fn sync_preload(engine: &Engine) {
+    let target = engine
+        .next_cue_id()
+        .and_then(|id| engine.show().find_cue(id))
+        .filter(|cue| cue.kind == CueKind::Audio)
+        .and_then(|cue| cue.media.as_deref())
+        .map(|media| resolve_media(media).to_string_lossy().to_string());
+
+    let mut current = PRELOAD_KEY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if *current == target {
+        return;
+    }
+    match &target {
+        Some(path) => AUDIO.preload(path),
+        None => AUDIO.clear_preload(),
+    }
+    *current = target;
 }
 
 struct PlayRequest {

@@ -15,7 +15,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
-use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+use rodio::source::SeekError;
+use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Player, Sample, SampleRate, Source};
 use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -188,6 +189,152 @@ impl Default for PlayOptions {
     }
 }
 
+/// A fully decoded audio file kept in RAM so GO starts without disk I/O or
+/// decoder setup. Only the cue under the engine cursor is preloaded.
+#[derive(Debug, Clone)]
+struct Preloaded {
+    path: PathBuf,
+    data: Arc<[Sample]>,
+    channels: ChannelCount,
+    sample_rate: SampleRate,
+    duration: Option<Duration>,
+}
+
+impl Preloaded {
+    /// Wrap the cached samples in a fresh [`MemorySource`] for playback.
+    fn source(&self) -> MemorySource {
+        MemorySource {
+            data: Arc::clone(&self.data),
+            pos: 0,
+            channels: self.channels,
+            sample_rate: self.sample_rate,
+            duration: self.duration,
+        }
+    }
+}
+
+/// In-memory source over preloaded samples. Unlike `SamplesBuffer::new` it
+/// borrows the cached `Arc` instead of copying the whole track per playback.
+struct MemorySource {
+    data: Arc<[Sample]>,
+    pos: usize,
+    channels: ChannelCount,
+    sample_rate: SampleRate,
+    duration: Option<Duration>,
+}
+
+impl Iterator for MemorySource {
+    type Item = Sample;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let sample = self.data.get(self.pos).copied();
+        if sample.is_some() {
+            self.pos += 1;
+        }
+        sample
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.data.len().saturating_sub(self.pos);
+        (remaining, Some(remaining))
+    }
+}
+
+impl Source for MemorySource {
+    fn current_span_len(&self) -> Option<usize> {
+        if self.pos >= self.data.len() {
+            Some(0)
+        } else {
+            Some(self.data.len())
+        }
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.sample_rate
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.duration
+    }
+
+    fn try_seek(&mut self, pos: Duration) -> Result<(), SeekError> {
+        let frame = (pos.as_secs_f64() * self.sample_rate.get() as f64) as usize;
+        let channels = self.channels.get() as usize;
+        self.pos = frame.saturating_mul(channels).min(self.data.len());
+        Ok(())
+    }
+}
+
+/// Decode a whole file into memory. Runs on a dedicated thread so a long track
+/// never blocks playback commands such as PANIC.
+fn decode_to_memory(path: &Path) -> Result<Preloaded, String> {
+    if !path.is_file() {
+        return Err(format!("thiếu file media: {}", path.display()));
+    }
+    let file = std::fs::File::open(path)
+        .map_err(|error| format!("không mở được {}: {error}", path.display()))?;
+    let decoder = rodio::Decoder::try_from(file)
+        .map_err(|error| format!("không giải mã được {}: {error}", path.display()))?;
+
+    let channels = decoder.channels();
+    let sample_rate = decoder.sample_rate();
+    let duration = decoder.total_duration();
+    let data: Vec<Sample> = decoder.collect();
+    if data.is_empty() {
+        return Err(format!("file rỗng: {}", path.display()));
+    }
+
+    Ok(Preloaded {
+        path: path.to_path_buf(),
+        data: data.into(),
+        channels,
+        sample_rate,
+        duration,
+    })
+}
+
+/// Preload bookkeeping shared between the audio thread and its decoder threads.
+#[derive(Default)]
+struct PreloadState {
+    /// File the engine asked for, even while an older decode is still running.
+    requested: Option<PathBuf>,
+    /// Newest request received while a decode was already in flight.
+    pending: Option<PathBuf>,
+    running: bool,
+    loaded: Option<Preloaded>,
+}
+
+/// Decode `path` on a dedicated thread and report the result to the audio
+/// thread. Returns `false` when the thread could not be spawned.
+fn spawn_preload(path: PathBuf, sender: Sender<(PathBuf, Result<Preloaded, String>)>) -> bool {
+    let spawn = thread::Builder::new()
+        .name("actdeck-preload".to_string())
+        .spawn(move || {
+            let started = Instant::now();
+            let result = decode_to_memory(&path);
+            if let Ok(audio) = &result {
+                eprintln!(
+                    "ActDeck audio: preloaded {} ({} samples) in {} ms",
+                    path.display(),
+                    audio.data.len(),
+                    started.elapsed().as_millis()
+                );
+            }
+            let _ = sender.send((path, result));
+        });
+    match spawn {
+        Ok(_) => true,
+        Err(error) => {
+            eprintln!("ActDeck audio: không tạo được preload thread: {error}");
+            false
+        }
+    }
+}
+
 /// Snapshot of the audio device, used by the UI to warn the operator.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AudioStatus {
@@ -227,6 +374,12 @@ enum Command {
         id: String,
         volume: f64,
     },
+    /// Decode a file into RAM in the background. The next `Play` for the same
+    /// path starts from the cache.
+    Preload {
+        path: PathBuf,
+    },
+    ClearPreload,
 }
 
 /// Handle to the audio thread. Cheap to clone? No: it is used behind a mutex.
@@ -301,6 +454,19 @@ impl AudioEngine {
             id: id.to_string(),
             volume,
         });
+    }
+
+    /// Decode `path` into RAM ahead of GO. Safe to call repeatedly: the audio
+    /// thread ignores a request for a file that is already being preloaded.
+    pub fn preload(&self, path: impl AsRef<Path>) {
+        self.send(Command::Preload {
+            path: path.as_ref().to_path_buf(),
+        })
+    }
+
+    /// Drop the cached track, e.g. when the next cue changes to non-audio.
+    pub fn clear_preload(&self) {
+        self.send(Command::ClearPreload);
     }
 
     pub fn is_playing(&self, id: &str) -> bool {
@@ -485,6 +651,9 @@ fn audio_thread(rx: Receiver<Command>, shared: Arc<Shared>) {
         }
     };
 
+    let (preload_tx, preload_rx) = mpsc::channel::<(PathBuf, Result<Preloaded, String>)>();
+    let mut preload = PreloadState::default();
+
     if let Ok(mut slot) = shared.device.lock() {
         *slot = device;
     }
@@ -497,9 +666,37 @@ fn audio_thread(rx: Receiver<Command>, shared: Arc<Shared>) {
 
     loop {
         match rx.recv_timeout(Duration::from_millis(10)) {
-            Ok(command) => handle_command(command, &mixer, &mut voices, &shared),
+            Ok(command) => handle_command(
+                command,
+                &mixer,
+                &mut voices,
+                &shared,
+                &preload_tx,
+                &mut preload,
+            ),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+
+        while let Ok((path, result)) = preload_rx.try_recv() {
+            preload.running = false;
+            if preload.requested.as_deref() == Some(path.as_path()) {
+                match result {
+                    Ok(audio) => preload.loaded = Some(audio),
+                    Err(error) => {
+                        eprintln!("ActDeck audio: preload failed: {error}");
+                        preload.loaded = None;
+                    }
+                }
+            }
+
+            // A newer cue was selected while the decoder was busy. Start the
+            // latest request now instead of letting a pile of threads build up.
+            if let Some(next) = preload.pending.take() {
+                if preload.requested.as_deref() == Some(next.as_path()) {
+                    preload.running = spawn_preload(next, preload_tx.clone());
+                }
+            }
         }
 
         let now = Instant::now();
@@ -558,6 +755,8 @@ fn handle_command(
     mixer: &rodio::mixer::Mixer,
     voices: &mut HashMap<String, Voice>,
     shared: &Shared,
+    preload_tx: &Sender<(PathBuf, Result<Preloaded, String>)>,
+    preload: &mut PreloadState,
 ) {
     match command {
         Command::Play {
@@ -570,7 +769,7 @@ fn handle_command(
                 previous.player.stop();
             }
 
-            match start_voice(mixer, &path, &options) {
+            match start_voice(mixer, &path, &options, preload.loaded.as_ref()) {
                 Ok((player, duration)) => {
                     let base_volume = options.volume.clamp(0.0, 1.0) as f32;
                     player.set_volume(base_volume);
@@ -647,6 +846,23 @@ fn handle_command(
                 }
             }
         }
+        Command::Preload { path } => {
+            if preload.requested.as_deref() != Some(path.as_path()) {
+                preload.requested = Some(path.clone());
+                if preload.running {
+                    // Keep only the newest request; the running decode is not
+                    // cancellable, but it will be discarded when it finishes.
+                    preload.pending = Some(path);
+                } else {
+                    preload.running = spawn_preload(path, preload_tx.clone());
+                }
+            }
+        }
+        Command::ClearPreload => {
+            preload.requested = None;
+            preload.pending = None;
+            preload.loaded = None;
+        }
     }
 }
 
@@ -654,18 +870,25 @@ fn start_voice(
     mixer: &rodio::mixer::Mixer,
     path: &Path,
     options: &PlayOptions,
+    preloaded: Option<&Preloaded>,
 ) -> Result<(Player, Option<Duration>), String> {
-    if !path.is_file() {
+    let cached = preloaded.filter(|cached| cached.path == path);
+    if cached.is_none() && !path.is_file() {
         return Err(format!("thiếu file media: {}", path.display()));
     }
 
-    let file = std::fs::File::open(path)
-        .map_err(|error| format!("không mở được {}: {error}", path.display()))?;
-    let decoder = rodio::Decoder::try_from(file)
-        .map_err(|error| format!("không giải mã được {}: {error}", path.display()))?;
-    let media_duration = decoder.total_duration();
+    let (mut source, media_duration): (Box<dyn Source + Send>, Option<Duration>) =
+        if let Some(cached) = cached {
+            (Box::new(cached.source()), cached.duration)
+        } else {
+            let file = std::fs::File::open(path)
+                .map_err(|error| format!("không mở được {}: {error}", path.display()))?;
+            let decoder = rodio::Decoder::try_from(file)
+                .map_err(|error| format!("không giải mã được {}: {error}", path.display()))?;
+            let duration = decoder.total_duration();
+            (Box::new(decoder), duration)
+        };
 
-    let mut source: Box<dyn Source + Send> = Box::new(decoder);
     if options.start_secs > 0.0 {
         source = Box::new(source.skip_duration(Duration::from_secs_f64(options.start_secs)));
     }
@@ -760,6 +983,66 @@ mod tests {
         assert_eq!(options.start_secs, 0.0);
         assert_eq!(options.duration_secs, None);
         assert!(!options.looped);
+    }
+
+    #[test]
+    fn decodes_wav_into_memory() {
+        let path = std::env::temp_dir().join(format!(
+            "actdeck-preload-{}-{}.wav",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        write_silent_wav(&path, 0.5, 8000);
+
+        let preloaded = decode_to_memory(&path).unwrap();
+        assert_eq!(preloaded.sample_rate.get(), 8000);
+        assert_eq!(preloaded.channels.get(), 1);
+        assert_eq!(preloaded.data.len(), 4000);
+        assert!(preloaded.duration.is_some());
+
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn memory_source_reports_and_seeks() {
+        let data: Arc<[Sample]> = vec![0.1, 0.2, 0.3, 0.4].into();
+        let mut source = MemorySource {
+            data,
+            pos: 0,
+            channels: ChannelCount::new(1).unwrap(),
+            sample_rate: SampleRate::new(4).unwrap(),
+            duration: Some(Duration::from_secs(1)),
+        };
+
+        assert_eq!(source.channels().get(), 1);
+        assert_eq!(source.current_span_len(), Some(4));
+        assert_eq!(source.next(), Some(0.1));
+
+        source.try_seek(Duration::from_millis(500)).unwrap();
+        assert_eq!(source.next(), Some(0.3));
+    }
+
+    fn write_silent_wav(path: &Path, seconds: f64, sample_rate: u32) {
+        let frames = (seconds * sample_rate as f64).round() as u32;
+        let data_len = frames * 2; // mono, 16-bit
+        let mut bytes = Vec::with_capacity(44 + data_len as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&sample_rate.to_le_bytes());
+        bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        bytes.resize(44 + data_len as usize, 0);
+        std::fs::write(path, bytes).unwrap();
     }
 
     #[test]
