@@ -68,7 +68,7 @@ flutter analyze
 flutter test
 ```
 
-Sinh lại cầu nối FFI sau khi đổi API trong `app/rust/src/api.rs`:
+Sinh lại cầu nối FFI sau khi đổi API trong `app/rust/src/api/mod.rs`:
 
 ```powershell
 cd app

@@ -70,6 +70,6 @@ Ghi atomic: ghi `show.json.tmp` rồi rename. Copy nguyên thư mục sang máy 
 
 - API nằm ở `app/rust/src/api/mod.rs`.
 - Sau khi sửa API: `cd app && flutter_rust_bridge_codegen generate`.
-- DTO (`SnapshotView`, `CueView`…) nằm trong `api.rs` để FRB sinh code Dart.
+- DTO (`SnapshotView`, `CueView`…) nằm trong `api/mod.rs` để FRB sinh code Dart.
 - Không expose `Engine` opaque ra Dart ở giai đoạn này; dùng engine singleton +
   command/snapshot để API nhỏ và dễ test.
