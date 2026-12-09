@@ -66,7 +66,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 845833920;
+  int get rustContentHash => -778324018;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -96,6 +96,12 @@ abstract class RustLibApi extends BaseApi {
   Future<SnapshotView> crateApiPanicAll();
 
   Future<SnapshotView> crateApiPreviousCue();
+
+  Future<RemoteInfoView> crateApiRemoteInfo();
+
+  Future<RemoteInfoView> crateApiRemoteStart();
+
+  Future<RemoteInfoView> crateApiRemoteStop();
 
   Future<SnapshotView> crateApiSaveShow({required String path});
 
@@ -346,6 +352,87 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "previous_cue", argNames: []);
 
   @override
+  Future<RemoteInfoView> crateApiRemoteInfo() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_remote_info_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRemoteInfoConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRemoteInfoConstMeta =>
+      const TaskConstMeta(debugName: "remote_info", argNames: []);
+
+  @override
+  Future<RemoteInfoView> crateApiRemoteStart() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_remote_info_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRemoteStartConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRemoteStartConstMeta =>
+      const TaskConstMeta(debugName: "remote_start", argNames: []);
+
+  @override
+  Future<RemoteInfoView> crateApiRemoteStop() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_remote_info_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRemoteStopConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRemoteStopConstMeta =>
+      const TaskConstMeta(debugName: "remote_stop", argNames: []);
+
+  @override
   Future<SnapshotView> crateApiSaveShow({required String path}) {
     return handler.executeNormal(
       NormalTask(
@@ -355,7 +442,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -383,7 +470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -415,7 +502,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 14,
             port: port_,
           );
         },
@@ -444,7 +531,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 15,
             port: port_,
           );
         },
@@ -471,7 +558,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 16,
             port: port_,
           );
         },
@@ -498,7 +585,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 17,
             port: port_,
           );
         },
@@ -685,6 +772,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       cueId: dco_decode_opt_String(arr[4]),
       cueName: dco_decode_String(arr[5]),
       isPlaying: dco_decode_bool(arr[6]),
+    );
+  }
+
+  @protected
+  RemoteInfoView dco_decode_remote_info_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RemoteInfoView(
+      active: dco_decode_bool(arr[0]),
+      url: dco_decode_String(arr[1]),
+      token: dco_decode_String(arr[2]),
+      host: dco_decode_String(arr[3]),
+      port: dco_decode_u_32(arr[4]),
+      error: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -981,6 +1084,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RemoteInfoView sse_decode_remote_info_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_active = sse_decode_bool(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    var var_token = sse_decode_String(deserializer);
+    var var_host = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_32(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    return RemoteInfoView(
+      active: var_active,
+      url: var_url,
+      token: var_token,
+      host: var_host,
+      port: var_port,
+      error: var_error,
+    );
+  }
+
+  @protected
   ScreenView sse_decode_screen_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_role = sse_decode_String(deserializer);
@@ -1232,6 +1354,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.cueId, serializer);
     sse_encode_String(self.cueName, serializer);
     sse_encode_bool(self.isPlaying, serializer);
+  }
+
+  @protected
+  void sse_encode_remote_info_view(
+    RemoteInfoView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.active, serializer);
+    sse_encode_String(self.url, serializer);
+    sse_encode_String(self.token, serializer);
+    sse_encode_String(self.host, serializer);
+    sse_encode_u_32(self.port, serializer);
+    sse_encode_opt_String(self.error, serializer);
   }
 
   @protected

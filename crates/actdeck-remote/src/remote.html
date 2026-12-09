@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ActDeck Remote</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f14;
+    --panel: #141b23;
+    --panel-high: #1b2530;
+    --border: #24313d;
+    --text: #e6edf3;
+    --muted: #8b9bab;
+    --accent: #f59e0b;
+    --green: #22c55e;
+    --red: #ef4444;
+    --yellow: #facc15;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px 10px;
+  }
+  .logo {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    display: grid; place-items: center;
+    font-size: 17px; font-weight: 800; color: #111;
+    background: linear-gradient(135deg, var(--accent), #fb923c);
+  }
+  header h1 { margin: 0; font-size: 15px; letter-spacing: -0.2px; }
+  header p { margin: 2px 0 0; font-size: 12px; color: var(--muted);
+    max-width: 52vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status {
+    margin-left: auto;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.6px;
+    padding: 5px 10px; border-radius: 99px;
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .status.online { color: var(--green); border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.1); }
+  .status.connecting { color: var(--yellow); border-color: rgba(250,204,21,.4); background: rgba(250,204,21,.08); }
+  .status.offline { color: var(--red); border-color: rgba(239,68,68,.4); background: rgba(239,68,68,.08); }
+
+  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 24px; min-height: 0; }
+
+  .next {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--accent);
+  }
+  .label { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: var(--accent); }
+  .next h2 { margin: 6px 0 0; font-size: 20px; line-height: 1.25; word-break: break-word; }
+  .next .meta { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+
+  .transport { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button {
+    font: inherit; color: var(--text); cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel-high);
+    border-radius: 12px; min-height: 52px; font-weight: 700; font-size: 15px;
+    transition: transform .06s ease, background .12s ease;
+  }
+  button:active { transform: scale(.97); background: #22303d; }
+  button:disabled { opacity: .45; }
+  .go {
+    min-height: 92px; font-size: 30px; letter-spacing: 4px; font-weight: 900;
+    color: #052e16;
+    background: linear-gradient(180deg, #4ade80, var(--green));
+    border: 1px solid #16a34a;
+    box-shadow: 0 10px 30px rgba(34,197,94,.25);
+  }
+  .go:active { background: linear-gradient(180deg, #22c55e, #16a34a); }
+  .panic {
+    color: #fecaca; background: rgba(239,68,68,.1);
+    border: 1px solid rgba(239,68,68,.5);
+  }
+  .panic:active { background: rgba(239,68,68,.22); }
+  body.panic .go { filter: grayscale(.7); }
+
+  .event {
+    margin: 0; min-height: 16px; font-size: 12px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .cues { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .cues h3 {
+    margin: 0; font-size: 10px; letter-spacing: 1px; color: var(--muted);
+    font-weight: 800;
+  }
+  ol {
+    list-style: none; margin: 0; padding: 0 2px 0 0;
+    overflow-y: auto; flex: 1; min-height: 0;
+    border-top: 1px solid var(--border);
+  }
+  li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 10px; border-bottom: 1px solid rgba(36,49,61,.65);
+    font-size: 14px; cursor: pointer;
+  }
+  li .idx { width: 22px; flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  li .act { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .dur { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  li.selected { background: rgba(245,158,11,.1); box-shadow: inset 3px 0 0 var(--accent); }
+  li.playing { background: rgba(34,197,94,.12); box-shadow: inset 3px 0 0 var(--green); }
+  li.playing .nm { color: #bbf7d0; }
+  li.done { opacity: .5; }
+
+  .login {
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(6,9,12,.92); backdrop-filter: blur(6px);
+    display: grid; place-items: center; padding: 24px;
+  }
+  .login.hidden { display: none; }
+  .login form {
+    width: 100%; max-width: 380px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 16px; padding: 22px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .login h2 { margin: 0; font-size: 17px; }
+  .login p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .login input {
+    font: inherit; font-size: 15px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; letter-spacing: 1px;
+  }
+  .login input:focus { outline: none; border-color: var(--accent); }
+  .login button {
+    background: linear-gradient(180deg, var(--accent), #ea8a00);
+    color: #1a1206; border: none; min-height: 48px;
+  }
+  .error { color: var(--red); font-size: 12px; min-height: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">≡</div>
+  <div>
+    <h1>ActDeck Remote</h1>
+    <p id="show-name">Chưa kết nối</p>
+  </div>
+  <span id="status" class="status off">OFFLINE</span>
+</header>
+
+<main>
+  <section class="next">
+    <span class="label">TIẾP THEO</span>
+    <h2 id="next-name">—</h2>
+    <p id="next-meta" class="meta"></p>
+  </section>
+
+  <div class="transport">
+    <button id="btn-prev">◀ Trước</button>
+    <button id="btn-next">Sau ▶</button>
+  </div>
+  <button id="btn-go" class="go">GO</button>
+  <button id="btn-panic" class="panic">PANIC — Dừng tất cả</button>
+  <p id="event" class="event"></p>
+
+  <section class="cues">
+    <h3>DANH SÁCH CUE · chạm để chọn</h3>
+    <ol id="cue-list"></ol>
+  </section>
+</main>
+
+<div id="login" class="login hidden">
+  <form id="login-form">
+    <h2>Nhập mã kết nối</h2>
+    <p>Mã hiện trên máy tính trong ActDeck, hoặc mở link/QR mà ActDeck hiển thị.</p>
+    <input id="token-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="mã kết nối">
+    <div id="login-error" class="error"></div>
+    <button type="submit">Kết nối</button>
+  </form>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'actdeck.remote.token';
+  var socket = null;
+  var token = readToken();
+  var lastState = null;
+  var renderedIds = '';
+  var attempts = 0;
+  var failedOpens = 0;
+  var lastNextId = null;
+
+  var el = {
+    showName: document.getElementById('show-name'),
+    status: document.getElementById('status'),
+    nextName: document.getElementById('next-name'),
+    nextMeta: document.getElementById('next-meta'),
+    event: document.getElementById('event'),
+    cueList: document.getElementById('cue-list'),
+    login: document.getElementById('login'),
+    loginError: document.getElementById('login-error'),
+    tokenInput: document.getElementById('token-input'),
+    go: document.getElementById('btn-go'),
+    prev: document.getElementById('btn-prev'),
+    next: document.getElementById('btn-next'),
+    panic: document.getElementById('btn-panic')
+  };
+
+  function readToken() {
+    var params = new URLSearchParams(location.search);
+    var fromUrl = params.get('token');
+    if (fromUrl) {
+      try { localStorage.setItem(STORAGE_KEY, fromUrl); } catch (e) {}
+      // Keep the address bar clean; the token stays in local storage.
+      history.replaceState(null, '', location.pathname);
+      return fromUrl;
+    }
+    try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setStatus(kind, label) {
+    el.status.className = 'status ' + kind;
+    el.status.textContent = label;
+  }
+
+  function showLogin(message) {
+    el.login.classList.remove('hidden');
+    el.loginError.textContent = message || '';
+    el.tokenInput.value = token || '';
+    setTimeout(function () { el.tokenInput.focus(); }, 60);
+  }
+
+  function hideLogin() {
+    el.login.classList.add('hidden');
+    el.loginError.textContent = '';
+  }
+
+  function formatTime(seconds) {
+    var total = Math.max(0, Math.round(seconds || 0));
+    var mins = Math.floor(total / 60);
+    var secs = total % 60;
+    return mins + ':' + (secs < 10 ? '0' : '') + secs;
+  }
+
+  function connect() {
+    if (!token) {
+      setStatus('off', 'OFFLINE');
+      showLogin('');
+      return;
+    }
+    hideLogin();
+    setStatus('connecting', 'ĐANG KẾT NỐI');
+    var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    var url = proto + '://' + location.host + '/ws?token=' + encodeURIComponent(token);
+    var ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      scheduleReconnect();
+      return;
+    }
+    socket = ws;
+
+    ws.onopen = function () {
+      attempts = 0;
+      failedOpens = 0;
+      setStatus('online', 'ONLINE');
+    };
+    ws.onmessage = function (event) {
+      var message;
+      try { message = JSON.parse(event.data); } catch (e) { return; }
+      if (message && message.type === 'state' && message.state) {
+        applyState(message.state);
+      }
+    };
+    ws.onclose = function () {
+      if (socket === ws) socket = null;
+      if (failedOpens >= 2) {
+        setStatus('off', 'OFFLINE');
+        showLogin('Mã kết nối không đúng hoặc phiên đã tắt.');
+        return;
+      }
+      setStatus('connecting', 'ĐANG KẾT NỐI');
+      scheduleReconnect();
+    };
+    ws.onerror = function () {};
+  }
+
+  function scheduleReconnect() {
+    failedOpens += 1;
+    var delay = Math.min(5000, 600 * Math.pow(1.7, attempts));
+    attempts += 1;
+    setTimeout(connect, delay);
+  }
+
+  function send(command) {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(command));
+      return true;
+    }
+    setStatus('off', 'OFFLINE');
+    return false;
+  }
+
+  function cueRows(state) {
+    var ids = (state.cues || []).map(function (cue) { return cue.id; }).join('|');
+    if (ids === renderedIds) return null;
+    renderedIds = ids;
+    var rows = [];
+    el.cueList.textContent = '';
+    (state.cues || []).forEach(function (cue, index) {
+      var li = document.createElement('li');
+      li.dataset.id = cue.id;
+      li.dataset.act = cue.act || '';
+
+      var idx = document.createElement('span');
+      idx.className = 'idx';
+      idx.textContent = String(index + 1).padStart(2, '0');
+
+      var name = document.createElement('span');
+      name.className = 'nm';
+      name.textContent = cue.name;
+
+      var dur = document.createElement('span');
+      dur.className = 'dur';
+      dur.textContent = formatTime(cue.duration_secs);
+
+      li.appendChild(idx);
+      li.appendChild(name);
+      li.appendChild(dur);
+      li.addEventListener('click', function () {
+        if (send({ type: 'select', cue_id: cue.id })) {
+          lastNextId = cue.id;
+          markSelection(cue.id);
+        }
+      });
+      el.cueList.appendChild(li);
+      rows.push(li);
+    });
+    return rows;
+  }
+
+  function markSelection(cueId) {
+    var rows = el.cueList.children;
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('selected', rows[i].dataset.id === cueId);
+    }
+  }
+
+  function applyState(state) {
+    lastState = state;
+    document.body.classList.toggle('panic', !!state.panic);
+    el.showName.textContent = state.show_name || 'ActDeck';
+    el.event.textContent = state.last_event || '';
+    el.go.disabled = !!state.panic;
+
+    var nextCue = null;
+    (state.cues || []).forEach(function (cue) {
+      if (cue.id === state.next_cue_id) nextCue = cue;
+    });
+
+    if (nextCue) {
+      el.nextName.textContent = nextCue.name;
+      var pieces = [];
+      if (nextCue.act) pieces.push(nextCue.act);
+      pieces.push(formatTime(nextCue.duration_secs));
+      pieces.push(nextCue.kind);
+      el.nextMeta.textContent = pieces.join(' · ');
+    } else {
+      el.nextName.textContent = 'Hết danh sách cue';
+      el.nextMeta.textContent = '';
+    }
+
+    cueRows(state);
+
+    var playing = state.playing || [];
+    var rows = el.cueList.children;
+    var selectedRow = null;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var id = row.dataset.id;
+      var isPlaying = playing.indexOf(id) >= 0;
+      row.classList.toggle('playing', isPlaying);
+      row.classList.toggle('selected', !isPlaying && id === state.next_cue_id);
+      var cue = null;
+      for (var j = 0; j < state.cues.length; j++) {
+        if (state.cues[j].id === id) { cue = state.cues[j]; break; }
+      }
+      row.classList.toggle('done', !!cue && cue.state === 'done' && !isPlaying);
+      if (id === state.next_cue_id) selectedRow = row;
+    }
+
+    if (state.next_cue_id !== lastNextId) {
+      lastNextId = state.next_cue_id;
+      if (selectedRow) {
+        selectedRow.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
+  el.go.addEventListener('click', function () {
+    if (send({ type: 'go' }) && navigator.vibrate) navigator.vibrate(25);
+  });
+  el.prev.addEventListener('click', function () { send({ type: 'previous' }); });
+  el.next.addEventListener('click', function () { send({ type: 'next' }); });
+  el.panic.addEventListener('click', function () {
+    if (send({ type: 'panic' }) && navigator.vibrate) navigator.vibrate([40, 60, 40]);
+  });
+
+  el.login.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = el.tokenInput.value.trim();
+    if (!value) return;
+    token = value;
+    try { localStorage.setItem(STORAGE_KEY, token); } catch (e) {}
+    attempts = 0;
+    failedOpens = 0;
+    hideLogin();
+    if (socket) { socket.close(); socket = null; }
+    connect();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && (!socket || socket.readyState > 1)) {
+      attempts = 0;
+      failedOpens = 0;
+      connect();
+    }
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

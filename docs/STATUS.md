@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật: Phase 0 → giữa Phase 1.
+Cập nhật: cuối Phase 1 (MVP), chuẩn bị đóng gói.
 
 ## Đã xong
 
@@ -30,16 +30,24 @@ Cập nhật: Phase 0 → giữa Phase 1.
 - [x] Waveform thật từ mẫu audio, cache theo cue và hiển thị trong preview
 - [x] Lưu show tự copy media; autosave 5 giây và tự mở lại show sau crash
 - [x] Thumbnail video + filmstrip trong preview (poster + 6 frame, cache theo path)
+- [x] Remote điện thoại qua Wi-Fi: bật/tắt trong app, QR + link có token,
+      trang web điều khiển (GO/Next/Prev/PANIC, chọn cue), WebSocket đẩy state
+- [x] Test end-to-end cho remote: HTTP API, xác thực token, WebSocket, pump
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Remote mobile kết nối Wi-Fi/QR, WebSocket thay polling
 - [ ] Đóng gói cài đặt Windows/macOS + CI release
+- [ ] Preflight trước show (thiếu file, thiết bị/màn hình) + wizard tạo show nhanh
+- [ ] Lời bài hát/lower-third, Group/Wait cue, crossfade, ducking (Phase 2)
 
 ## Hạn chế đã biết
 
 - Video trong cửa sổ output giải mã software; hardware texture của media_kit
   không composite được trong Flutter engine thứ hai (Windows).
+- Remote dùng HTTP/WebSocket không mã hóa (chỉ trong LAN); trang điều khiển
+  chưa có service worker nên cần mạng Wi-Fi khi dùng.
+- Trang remote là web (không phải app store); phù hợp MVP, app mobile native
+  để Phase 3.
 
 ## Quyết định kỹ thuật đã chốt
 

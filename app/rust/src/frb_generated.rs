@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 845833920;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -778324018;
 
 // Section: executor
 
@@ -302,6 +302,102 @@ fn wire__crate__api__previous_cue_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::previous_cue())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__remote_info_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "remote_info",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::remote_info())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__remote_start_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "remote_start",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::remote_start())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__remote_stop_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "remote_stop",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::remote_stop())?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -767,6 +863,26 @@ impl SseDecode for crate::api::PadView {
     }
 }
 
+impl SseDecode for crate::api::RemoteInfoView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_active = <bool>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_token = <String>::sse_decode(deserializer);
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_port = <u32>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        return crate::api::RemoteInfoView {
+            active: var_active,
+            url: var_url,
+            token: var_token,
+            host: var_host,
+            port: var_port,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for crate::api::ScreenView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -859,12 +975,15 @@ fn pde_ffi_dispatcher_primary_impl(
         6 => wire__crate__api__next_cue_impl(port, ptr, rust_vec_len, data_len),
         7 => wire__crate__api__panic_all_impl(port, ptr, rust_vec_len, data_len),
         8 => wire__crate__api__previous_cue_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__save_show_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__select_cue_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__set_output_display_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__snapshot_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__start_demo_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__tick_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__remote_info_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__remote_start_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__remote_stop_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__save_show_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__select_cue_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__set_output_display_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__snapshot_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__start_demo_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__tick_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -988,6 +1107,26 @@ impl flutter_rust_bridge::IntoDart for crate::api::PadView {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::PadView {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::PadView> for crate::api::PadView {
     fn into_into_dart(self) -> crate::api::PadView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::RemoteInfoView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.active.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.token.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+            self.port.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::RemoteInfoView {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::RemoteInfoView> for crate::api::RemoteInfoView {
+    fn into_into_dart(self) -> crate::api::RemoteInfoView {
         self
     }
 }
@@ -1230,6 +1369,18 @@ impl SseEncode for crate::api::PadView {
         <Option<String>>::sse_encode(self.cue_id, serializer);
         <String>::sse_encode(self.cue_name, serializer);
         <bool>::sse_encode(self.is_playing, serializer);
+    }
+}
+
+impl SseEncode for crate::api::RemoteInfoView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.active, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.token, serializer);
+        <String>::sse_encode(self.host, serializer);
+        <u32>::sse_encode(self.port, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
     }
 }
 

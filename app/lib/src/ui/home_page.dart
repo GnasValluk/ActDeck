@@ -10,6 +10,7 @@ import 'deck_panel.dart';
 import 'inspector_panel.dart';
 import 'library_panel.dart';
 import 'preview_panel.dart';
+import 'remote_panel.dart';
 import 'top_bar.dart';
 import 'transport_bar.dart';
 
@@ -256,6 +257,12 @@ class _HomePageState extends State<HomePage> {
         control: true,
         shift: true,
       ): _toggleOutput,
+      const SingleActivator(
+        LogicalKeyboardKey.keyR,
+        control: true,
+        shift: true,
+      ): () =>
+          showRemoteDialog(context, _controller),
     };
     for (final page in _controller.snapshot?.deckPages ?? const []) {
       for (final pad in page.pads) {

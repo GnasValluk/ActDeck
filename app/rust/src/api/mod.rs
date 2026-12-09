@@ -5,6 +5,7 @@
 //! exposing Rust lifetimes and opaque handles to Dart.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::Instant;
@@ -14,6 +15,9 @@ use actdeck_core::{
     ActSnapshot as CoreActSnapshot, CueKind, CueSnapshot as CoreCueSnapshot,
     DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot,
     PadSnapshot as CorePadSnapshot, Show,
+};
+use actdeck_remote::{
+    RemoteCommand, RemoteCue, RemoteHub, RemoteServer, RemoteState, DEFAULT_PORT,
 };
 use actdeck_storage::ShowPackage;
 
@@ -35,6 +39,18 @@ static PROBED_DURATION: LazyLock<Mutex<HashSet<String>>> =
 /// Waveform peaks cached by `path|buckets`, so the UI asks only once per cue.
 static WAVEFORMS: LazyLock<Mutex<HashMap<String, Vec<f32>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Phone remote server, when the operator turned it on.
+static REMOTE: LazyLock<Mutex<Option<RemoteSession>>> = LazyLock::new(|| Mutex::new(None));
+/// Last state pushed to phones, used to skip redundant WebSocket frames while
+/// the show is idle. Elapsed time is rounded before comparing.
+static REMOTE_LAST: LazyLock<Mutex<Option<RemoteState>>> = LazyLock::new(|| Mutex::new(None));
+
+struct RemoteSession {
+    hub: RemoteHub,
+    server: RemoteServer,
+    host: String,
+    token: String,
+}
 
 fn now_ms() -> u32 {
     START.elapsed().as_millis().min(u32::MAX as u128) as u32
@@ -56,6 +72,257 @@ pub fn app_version() -> String {
     format!("ActDeck {}", env!("CARGO_PKG_VERSION"))
 }
 
+// ---------------------------------------------------------------------------
+// Phone remote (LAN only, token protected)
+// ---------------------------------------------------------------------------
+
+/// Start the Wi-Fi remote server so phones can drive the show from a browser.
+///
+/// The default port is [`DEFAULT_PORT`]; if it is taken, an ephemeral port is
+/// used and reported back in the URL/QR code. Starting twice is a no-op.
+pub fn remote_start() -> RemoteInfoView {
+    // Lock order everywhere is engine → REMOTE; the pump thread does the same.
+    let engine = lock_engine();
+    let mut session = REMOTE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(active) = session.as_ref() {
+        return active.info(None);
+    }
+
+    let hub = RemoteHub::new(actdeck_remote::generate_token());
+    let token = hub.token().to_string();
+
+    // Start listening for phone commands before the port opens, so nothing is
+    // dropped if a phone connects instantly. If every bind fails, dropping the
+    // hub below ends the pump.
+    spawn_remote_pump(hub.clone());
+
+    // Binding all interfaces keeps loopback, the LAN and extra NICs working;
+    // the token is what protects the port, not the bind address.
+    let attempts = [
+        SocketAddr::from(([0, 0, 0, 0], DEFAULT_PORT)),
+        SocketAddr::from(([0, 0, 0, 0], 0)),
+    ];
+
+    let mut last_error = None;
+    for addr in attempts {
+        match actdeck_remote::spawn(addr, hub.clone()) {
+            Ok(server) => {
+                let port = server.addr().port();
+                let host = actdeck_remote::lan_ip()
+                    .map(|ip| ip.to_string())
+                    .unwrap_or_else(|| "127.0.0.1".to_string());
+                let view = RemoteInfoView {
+                    active: true,
+                    url: actdeck_remote::pairing_url_with_port(&host, port, &token),
+                    token: token.clone(),
+                    host: host.clone(),
+                    port: port as u32,
+                    error: None,
+                };
+
+                publish_remote_to(&hub, &engine, now_ms());
+                *session = Some(RemoteSession {
+                    hub,
+                    server,
+                    host,
+                    token,
+                });
+                return view;
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+
+    RemoteInfoView {
+        active: false,
+        error: Some(format!(
+            "Không mở được cổng remote: {}",
+            last_error
+                .map(|error| error.to_string())
+                .unwrap_or_else(|| "không rõ lỗi".to_string())
+        )),
+        ..RemoteInfoView::inactive()
+    }
+}
+
+/// Stop the remote server and close every connected phone.
+pub fn remote_stop() -> RemoteInfoView {
+    *REMOTE_LAST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+
+    let session = REMOTE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+    if let Some(session) = session {
+        let RemoteSession { hub, server, .. } = session;
+        // Closing the server ends the WebSocket tasks; dropping the hub then
+        // ends the command pump thread.
+        server.shutdown();
+        drop(hub);
+    }
+    RemoteInfoView::inactive()
+}
+
+/// Current remote status, for the toolbar indicator and the pairing dialog.
+pub fn remote_info() -> RemoteInfoView {
+    let session = REMOTE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match session.as_ref() {
+        Some(session) => session.info(None),
+        None => RemoteInfoView::inactive(),
+    }
+}
+
+impl RemoteSession {
+    fn info(&self, error: Option<String>) -> RemoteInfoView {
+        RemoteInfoView {
+            active: true,
+            url: actdeck_remote::pairing_url_with_port(
+                &self.host,
+                self.server.addr().port(),
+                &self.token,
+            ),
+            token: self.token.clone(),
+            host: self.host.clone(),
+            port: self.server.addr().port() as u32,
+            error,
+        }
+    }
+}
+
+impl RemoteInfoView {
+    fn inactive() -> Self {
+        Self {
+            active: false,
+            url: String::new(),
+            token: String::new(),
+            host: String::new(),
+            port: 0,
+            error: None,
+        }
+    }
+}
+
+/// Apply commands from phones on a dedicated thread, off the UI thread.
+fn spawn_remote_pump(hub: RemoteHub) {
+    let mut commands = hub.subscribe();
+    let _ = std::thread::Builder::new()
+        .name("actdeck-remote-cmd".to_string())
+        .spawn(move || loop {
+            match commands.blocking_recv() {
+                Ok(command) => apply_remote_command(command),
+                // A slow phone is fine: state snapshots catch it up.
+                Err(error) if RemoteHub::receiver_lagged(&error) => continue,
+                Err(_) => break,
+            }
+        });
+}
+
+fn apply_remote_command(command: RemoteCommand) {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    match command {
+        RemoteCommand::Go => {
+            engine.go(now);
+            sync_audio(&mut engine, now);
+            sync_probed_durations(&mut engine);
+            sync_preload(&engine);
+        }
+        RemoteCommand::Next => {
+            engine.next();
+            sync_preload(&engine);
+        }
+        RemoteCommand::Previous => {
+            engine.previous();
+            sync_preload(&engine);
+        }
+        RemoteCommand::Select { cue_id } => {
+            engine.select(&cue_id);
+            sync_preload(&engine);
+        }
+        RemoteCommand::Panic => panic_engine(&mut engine, now),
+    }
+    publish_remote(&engine, now);
+}
+
+/// Mirror the engine state to connected phones. Idle shows publish nothing.
+fn publish_remote(engine: &Engine, now: u32) {
+    let hub = {
+        let session = REMOTE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match session.as_ref() {
+            Some(session) => session.hub.clone(),
+            None => return,
+        }
+    };
+    publish_remote_to(&hub, engine, now);
+}
+
+fn publish_remote_to(hub: &RemoteHub, engine: &Engine, now: u32) {
+    let state = remote_state(engine, now);
+    let mut last = REMOTE_LAST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if last.as_ref() == Some(&state) {
+        return;
+    }
+    hub.publish(state.clone());
+    *last = Some(state);
+}
+
+fn remote_state(engine: &Engine, now: u32) -> RemoteState {
+    let snapshot = engine.snapshot(now);
+    let mut cues = Vec::with_capacity(snapshot.total_cues as usize);
+    for act in &snapshot.acts {
+        for cue in &act.cues {
+            cues.push(RemoteCue {
+                id: cue.id.clone(),
+                name: cue.name.clone(),
+                act: act.name.clone(),
+                kind: cue.kind.clone(),
+                state: cue.state.clone(),
+                duration_secs: round_half(cue.duration_secs),
+                elapsed_secs: round_half(cue.elapsed_secs),
+            });
+        }
+    }
+    RemoteState {
+        show_name: snapshot.show_name,
+        total_cues: snapshot.total_cues,
+        next_cue_id: snapshot.next_cue_id,
+        next_cue_name: snapshot.next_cue_name,
+        playing: snapshot.playing,
+        panic: snapshot.panic_active,
+        last_event: snapshot.last_event,
+        cues,
+    }
+}
+
+/// Round to half a second so a 5 Hz UI tick does not resend every frame.
+fn round_half(value: f64) -> f64 {
+    (value * 2.0).round() / 2.0
+}
+
+/// PANIC shared by the UI button and remote phones: cues stop, audio fades.
+fn panic_engine(engine: &mut Engine, now: u32) {
+    engine.panic(now);
+    let fade_ms = (engine.show().panic_fade_sec * 1000.0).max(0.0) as u64;
+    AUDIO.fade_out_all(fade_ms);
+    clear_attempted();
+}
+
+/// Build the UI snapshot and mirror the same instant to connected phones.
+fn respond(engine: &Engine, now: u32) -> SnapshotView {
+    publish_remote(engine, now);
+    snapshot_view(engine, now)
+}
+
 /// Rebuild the in-memory engine with the built-in demo show.
 pub fn start_demo() -> SnapshotView {
     let mut engine = lock_engine();
@@ -70,13 +337,13 @@ pub fn start_demo() -> SnapshotView {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     sync_preload(&engine);
-    snapshot_view(&engine, now_ms())
+    respond(&engine, now_ms())
 }
 
 /// Current state of the show.
 pub fn snapshot() -> SnapshotView {
     let engine = lock_engine();
-    snapshot_view(&engine, now_ms())
+    respond(&engine, now_ms())
 }
 
 /// Run the cue under the cursor.
@@ -87,7 +354,7 @@ pub fn go() -> SnapshotView {
     sync_audio(&mut engine, now);
     sync_probed_durations(&mut engine);
     sync_preload(&engine);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Finish cues / trigger auto cues. Call this from a periodic UI timer.
@@ -98,7 +365,7 @@ pub fn tick() -> SnapshotView {
     sync_audio(&mut engine, now);
     sync_probed_durations(&mut engine);
     sync_preload(&engine);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Select the next cue without playing it.
@@ -107,7 +374,7 @@ pub fn next_cue() -> SnapshotView {
     let mut engine = lock_engine();
     engine.next();
     sync_preload(&engine);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Select the previous cue without playing it.
@@ -116,7 +383,7 @@ pub fn previous_cue() -> SnapshotView {
     let mut engine = lock_engine();
     engine.previous();
     sync_preload(&engine);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Jump to a cue.
@@ -125,7 +392,7 @@ pub fn select_cue(cue_id: String) -> SnapshotView {
     let mut engine = lock_engine();
     engine.select(&cue_id);
     sync_preload(&engine);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Normalized waveform peaks (0..1) for an audio cue's media. Returns an empty
@@ -172,7 +439,7 @@ pub fn set_output_display(display: i32, display_id: Option<String>) -> SnapshotV
     let now = now_ms();
     let mut engine = lock_engine();
     engine.set_output_display(display, display_id);
-    snapshot_view(&engine, now)
+    respond(&engine, now)
 }
 
 /// Stop every running cue immediately (PANIC). Audio fades out over the show's
@@ -180,11 +447,8 @@ pub fn set_output_display(display: i32, display_id: Option<String>) -> SnapshotV
 pub fn panic_all() -> SnapshotView {
     let now = now_ms();
     let mut engine = lock_engine();
-    engine.panic(now);
-    let fade_ms = (engine.show().panic_fade_sec * 1000.0).max(0.0) as u64;
-    AUDIO.fade_out_all(fade_ms);
-    clear_attempted();
-    snapshot_view(&engine, now)
+    panic_engine(&mut engine, now);
+    respond(&engine, now)
 }
 
 /// Save the current show into an `.actdeck` package directory.
@@ -210,7 +474,7 @@ pub fn save_show(path: String) -> Result<SnapshotView, String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     sync_preload(&engine);
-    Ok(snapshot_view(&engine, now))
+    Ok(respond(&engine, now))
 }
 
 /// Load a show from an `.actdeck` package directory.
@@ -232,7 +496,7 @@ pub fn load_show(path: String) -> Result<SnapshotView, String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     sync_preload(&engine);
-    Ok(snapshot_view(&engine, now))
+    Ok(respond(&engine, now))
 }
 
 /// Resolve a media path from the show against the package root.
@@ -446,6 +710,16 @@ pub struct ActView {
     pub cues: Vec<CueView>,
 }
 
+/// Pairing information for the phone remote, shown as URL + QR code.
+pub struct RemoteInfoView {
+    pub active: bool,
+    pub url: String,
+    pub token: String,
+    pub host: String,
+    pub port: u32,
+    pub error: Option<String>,
+}
+
 pub struct CueView {
     pub id: String,
     pub name: String,
@@ -591,5 +865,100 @@ fn pad_view(pad: CorePadSnapshot) -> PadView {
         cue_id: pad.cue_id,
         cue_name: pad.cue_name,
         is_playing: pad.is_playing,
+    }
+}
+
+#[cfg(test)]
+mod remote_tests {
+    //! The remote path end-to-end: a real server on loopback, a real HTTP
+    //! command, and the shared engine plus its WebSocket state mirror.
+
+    use super::*;
+    use std::io::{Read, Write};
+    use std::time::Duration;
+
+    fn http(port: u16, method: &str, path: &str, body: Option<&str>) -> String {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let body = body.unwrap_or_default();
+        let request = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response
+    }
+
+    #[test]
+    fn remote_drives_the_engine_and_mirrors_state() {
+        start_demo();
+        let info = remote_start();
+        assert!(info.active, "remote failed to start: {:?}", info.error);
+        assert!(!info.host.is_empty());
+        assert!(info.url.contains(&format!(":{}", info.port)));
+        let port = info.port as u16;
+        let token = info.token.clone();
+
+        // The pairing page is public; the API is not.
+        assert!(http(port, "GET", "/", None).contains("ActDeck Remote"));
+        assert!(http(port, "GET", "/api/state", None).contains("401"));
+
+        let state = http(port, "GET", &format!("/api/state?token={token}"), None);
+        assert!(state.contains(" 200 "), "unexpected: {state}");
+        assert!(state.contains("show_name"));
+
+        // A phone command goes through the pump thread into the same engine.
+        let before = snapshot().next_cue_id;
+        let accepted = http(
+            port,
+            "POST",
+            &format!("/api/command?token={token}"),
+            Some(r#"{"type":"go"}"#),
+        );
+        assert!(accepted.contains(" 200 "), "unexpected: {accepted}");
+
+        let mut after = before.clone();
+        for _ in 0..100 {
+            std::thread::sleep(Duration::from_millis(20));
+            after = snapshot().next_cue_id;
+            if after != before {
+                break;
+            }
+        }
+        assert_ne!(after, before, "GO from the remote did not advance the cue");
+
+        // The same cursor is visible to the phone.
+        let state = http(port, "GET", &format!("/api/state?token={token}"), None);
+        let cursor = after.expect("cursor after GO");
+        assert!(
+            state.contains(&cursor),
+            "phone state does not mirror the new cursor: {state}"
+        );
+
+        // PANIC is always reachable, and the port closes cleanly on stop.
+        let panic = http(
+            port,
+            "POST",
+            &format!("/api/command?token={token}"),
+            Some(r#"{"type":"panic"}"#),
+        );
+        assert!(panic.contains(" 200 "));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            snapshot().panic_active,
+            "PANIC from the remote did not reach the engine"
+        );
+
+        remote_stop();
+        assert!(!remote_info().active);
+        assert!(
+            std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+            "the port is still open after remote_stop"
+        );
     }
 }

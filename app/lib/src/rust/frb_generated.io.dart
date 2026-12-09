@@ -76,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PadView dco_decode_pad_view(dynamic raw);
 
   @protected
+  RemoteInfoView dco_decode_remote_info_view(dynamic raw);
+
+  @protected
   ScreenView dco_decode_screen_view(dynamic raw);
 
   @protected
@@ -148,6 +151,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PadView sse_decode_pad_view(SseDeserializer deserializer);
+
+  @protected
+  RemoteInfoView sse_decode_remote_info_view(SseDeserializer deserializer);
 
   @protected
   ScreenView sse_decode_screen_view(SseDeserializer deserializer);
@@ -232,6 +238,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_pad_view(PadView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_remote_info_view(
+    RemoteInfoView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_screen_view(ScreenView self, SseSerializer serializer);

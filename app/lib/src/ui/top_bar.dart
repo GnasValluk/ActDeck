@@ -7,6 +7,7 @@ import '../output/display_utils.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
+import 'remote_panel.dart';
 
 class TopBar extends StatelessWidget {
   const TopBar({
@@ -126,6 +127,13 @@ class TopBar extends StatelessWidget {
             selected: controller.outputDisplay,
             displayId: controller.outputDisplayId,
             onSelect: onSelectDisplay,
+          ),
+          const SizedBox(width: 8),
+          _TopButton(
+            icon: Icons.phone_iphone_rounded,
+            label: controller.remoteActive ? 'Remote ON' : 'Remote',
+            onTap: () => showRemoteDialog(context, controller),
+            accent: controller.remoteActive ? ActDeckTheme.green : null,
           ),
           const SizedBox(width: 16),
           _ModeSwitch(
@@ -488,21 +496,29 @@ class _TopButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.accent,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
+  /// Highlights the button when the feature it controls is active.
+  final Color? accent;
+
   @override
   Widget build(BuildContext context) {
+    final color = accent;
     return OutlinedButton.icon(
       onPressed: onTap,
       icon: Icon(icon, size: 16),
       label: Text(label),
       style: OutlinedButton.styleFrom(
-        foregroundColor: ActDeckTheme.text,
-        side: const BorderSide(color: ActDeckTheme.border),
+        foregroundColor: color ?? ActDeckTheme.text,
+        side: BorderSide(
+          color: color?.withValues(alpha: 0.55) ?? ActDeckTheme.border,
+        ),
+        backgroundColor: color?.withValues(alpha: 0.1),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
       ),

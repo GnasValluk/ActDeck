@@ -6,11 +6,26 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `act_view`, `clear_attempted`, `clear_probed`, `cue_view`, `deck_view`, `lock_engine`, `now_ms`, `pad_view`, `resolve_media`, `snapshot_view`, `sync_audio`, `sync_preload`, `sync_probed_durations`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlayRequest`
+// These functions are ignored because they are not marked as `pub`: `act_view`, `apply_remote_command`, `clear_attempted`, `clear_probed`, `cue_view`, `deck_view`, `inactive`, `info`, `lock_engine`, `now_ms`, `pad_view`, `panic_engine`, `publish_remote_to`, `publish_remote`, `remote_state`, `resolve_media`, `respond`, `round_half`, `snapshot_view`, `spawn_remote_pump`, `sync_audio`, `sync_preload`, `sync_probed_durations`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlayRequest`, `RemoteSession`
 
 /// App / core version shown in Settings.
 Future<String> appVersion() => RustLib.instance.api.crateApiAppVersion();
+
+/// Start the Wi-Fi remote server so phones can drive the show from a browser.
+///
+/// The default port is [`DEFAULT_PORT`]; if it is taken, an ephemeral port is
+/// used and reported back in the URL/QR code. Starting twice is a no-op.
+Future<RemoteInfoView> remoteStart() =>
+    RustLib.instance.api.crateApiRemoteStart();
+
+/// Stop the remote server and close every connected phone.
+Future<RemoteInfoView> remoteStop() =>
+    RustLib.instance.api.crateApiRemoteStop();
+
+/// Current remote status, for the toolbar indicator and the pairing dialog.
+Future<RemoteInfoView> remoteInfo() =>
+    RustLib.instance.api.crateApiRemoteInfo();
 
 /// Rebuild the in-memory engine with the built-in demo show.
 Future<SnapshotView> startDemo() => RustLib.instance.api.crateApiStartDemo();
@@ -284,6 +299,46 @@ class PadView {
           cueId == other.cueId &&
           cueName == other.cueName &&
           isPlaying == other.isPlaying;
+}
+
+/// Pairing information for the phone remote, shown as URL + QR code.
+class RemoteInfoView {
+  final bool active;
+  final String url;
+  final String token;
+  final String host;
+  final int port;
+  final String? error;
+
+  const RemoteInfoView({
+    required this.active,
+    required this.url,
+    required this.token,
+    required this.host,
+    required this.port,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      active.hashCode ^
+      url.hashCode ^
+      token.hashCode ^
+      host.hashCode ^
+      port.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RemoteInfoView &&
+          runtimeType == other.runtimeType &&
+          active == other.active &&
+          url == other.url &&
+          token == other.token &&
+          host == other.host &&
+          port == other.port &&
+          error == other.error;
 }
 
 class ScreenView {

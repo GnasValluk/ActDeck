@@ -36,12 +36,20 @@ class EngineController extends ChangeNotifier {
   final Map<String, List<double>> _waveforms = {};
   final Set<String> _waveformPending = {};
 
+  /// Pairing info for the phone remote while it is running.
+  rust.RemoteInfoView? _remote;
+
   rust.SnapshotView? get snapshot => _snapshot;
   String? get error => _error;
   String get version => _version;
   bool get showMode => _showMode;
   bool get busy => _busy;
   bool get panicActive => _snapshot?.panicActive ?? false;
+
+  /// Wi-Fi remote status; `null` until it has been turned on once.
+  rust.RemoteInfoView? get remote => _remote;
+
+  bool get remoteActive => _remote?.active ?? false;
 
   /// Path of the open show package, or `null` while running the demo.
   String? get showPath => _showPath;
@@ -121,6 +129,28 @@ class EngineController extends ChangeNotifier {
   void setShowMode(bool value) {
     if (_showMode == value) return;
     _showMode = value;
+    _notify();
+  }
+
+  /// Open the LAN remote server. Returns the pairing info (URL, token, QR).
+  Future<rust.RemoteInfoView?> startRemote() async {
+    try {
+      _remote = await rust.remoteStart();
+      _error = _remote?.active == true ? null : _remote?.error;
+    } catch (error) {
+      _error = error.toString().replaceFirst('Exception: ', '');
+    }
+    _notify();
+    return _remote;
+  }
+
+  /// Close the server and disconnect every phone.
+  Future<void> stopRemote() async {
+    try {
+      _remote = await rust.remoteStop();
+    } catch (error) {
+      _error = error.toString().replaceFirst('Exception: ', '');
+    }
     _notify();
   }
 

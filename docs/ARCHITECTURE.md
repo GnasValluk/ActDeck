@@ -37,6 +37,30 @@ cập nhật thời gian còn lại.
   `saveShow` qua đúng hàng đợi command (không chen giữa GO/PANIC).
 - Khi chưa lưu lần nào (đang chạy demo) thì không autosave; demo luôn tái tạo được.
 
+## Remote điện thoại
+
+```
+Điện thoại ──HTTP/WebSocket (LAN)──▶ axum server (thread + tokio riêng)
+   ▲                                      │
+   │  RemoteState (đẩy khi state đổi)     │ RemoteCommand
+   └──────────────────────────────────────┘
+                                          ▼
+                     thread actdeck-remote-cmd ──▶ engine + audio
+```
+
+- `actdeck-remote::spawn` bind socket **trước** rồi mới chạy axum; lỗi cổng bận
+  trả về ngay cho UI. Tắt remote gửi tín hiệu shutdown, đóng các phiên WebSocket
+  rồi mới nhả cổng.
+- FFI giữ `RemoteHub` + `RemoteServer`. Một thread riêng nhận lệnh từ điện thoại
+  qua `broadcast` và áp vào **cùng** engine singleton với UI (kèm `sync_audio`,
+  preload, probe duration), nên hai đường điều khiển không lệch nhau.
+- Sau mỗi command (UI hoặc remote), engine được mirror thành `RemoteState`
+  (cue phẳng kèm act/state/progress, thời gian làm tròn 0.5 giây) và publish;
+  state trùng thì không gửi, nên tick 5 Hz không tạo spam.
+- Trang điều khiển là HTML nhúng (`include_str!`), không asset ngoài, chạy được
+  offline trong LAN; token nằm trong query/QR và `localStorage` của điện thoại.
+- Lock order cố định: **engine → remote**; không có đường nào lấy ngược lại.
+
 ## Audio
 
 `actdeck-audio` mở thiết bị mặc định trên một thread riêng (`actdeck-audio`) và
@@ -111,7 +135,7 @@ PreviewPanel ──ensure(path)──▶ VideoThumbnailStore ──▶ Player (l
 | `actdeck-audio` | Mixer, fade envelope, rodio playback thread, waveform, audio status |
 | `actdeck-media` | Nhận diện loại media, probe duration audio/video |
 | `actdeck-storage` | Đọc/ghi show package, atomic save |
-| `actdeck-remote` | Command/state protocol, HTTP server |
+| `actdeck-remote` | Command/state protocol, HTTP API + WebSocket server, trang remote |
 | `actdeck-io` | MIDI/OSC mapping (skeleton) |
 | `actdeck-cli` | Chạy demo show trong terminal |
 | `app/rust` (`actdeck_ffi`) | API cho Flutter, giữ engine singleton |

@@ -10,20 +10,23 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - **Cầu nối:** `flutter_rust_bridge`
 - **Offline-first**, không cần mạng khi chạy show
 
-> Trạng thái hiện tại: **Phase 0 → đầu Phase 1**. Đã có Rust cue engine có test,
-> lưu/mở show package, protocol remote, và Flutter UI demo chạy được.
-> Xem [`docs/STATUS.md`](docs/STATUS.md).
+> Trạng thái hiện tại: **giữa Phase 1**. Đã có Rust cue engine có test, lưu/mở show
+> package, phát audio/video/ảnh thật, output fullscreen và remote điện thoại
+> qua Wi-Fi. Xem [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Tính năng đã có
 
 - Show → Act → Cue, cue list chạy bằng GO / Next / Prev
 - Cue engine state machine: `Idle → Ready → Playing → Done`
 - Auto-continue & auto-follow (có delay), PANIC dừng tất cả
-- Deck pad, chọn thiết bị output (model)
+- Deck pad, chọn thiết bị output, output fullscreen màn hình thứ hai
+- Phát audio thật (fade, trim, volume, preload) + video/ảnh/text ra projector
+- Waveform, thumbnail video, autosave và tự mở lại show sau crash
+- **Remote điện thoại** qua Wi-Fi: quét QR là bấm được GO/Next/Prev/PANIC,
+  xem và chọn cue — không cần cài app, có WebSocket đẩy trạng thái
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
-- Remote protocol + HTTP server skeleton (axum)
 - Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
-- Rust unit test cho engine, storage, audio fade, media
+- Rust unit/integration test cho engine, storage, audio fade, media, remote
 
 ## Cài đặt & chạy
 
