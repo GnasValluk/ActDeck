@@ -620,6 +620,16 @@ pub fn update_cue(cue_id: String, edit: CueEditView) -> SnapshotView {
         if cue.params.end_sec.is_some() {
             // Trimming replaces the probed estimate so duration follows the trim.
             cue.params.duration_sec = None;
+        } else if cue.params.duration_sec.is_none()
+            && matches!(cue.kind, CueKind::Audio | CueKind::Video)
+        {
+            // Trim was cleared: probe again so the cue keeps its real length
+            // instead of falling back to the short kind default.
+            if let Some(media) = cue.media.as_deref() {
+                if let Ok(Some(secs)) = actdeck_media::probe_duration(resolve_media(media)) {
+                    cue.params.duration_sec = Some(secs.max(0.0));
+                }
+            }
         }
         cue.params.looped = edit.looped;
         cue.notes = edit.notes;
