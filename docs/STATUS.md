@@ -44,11 +44,14 @@ Cập nhật: cuối Phase 1 (MVP) + soạn show, kéo thả media và preflight
       thả cả thư mục thì quét audio/video/ảnh/chữ bên trong, có overlay báo đích
 - [x] Preflight (F9): thiếu file media, thiết bị âm thanh, phím tắt trùng,
       cue chữ trống, màn hình output chưa chọn/không còn kết nối
+- [x] Wizard tạo show nhanh từ một thư mục media: quét file, tách act theo
+      thư mục con, sắp xếp tự nhiên và import hàng loạt vào package
+- [x] Đóng gói release: script Inno Setup (`packaging/windows/actdeck.iss`) và
+      workflow GitHub Actions tạo Setup.exe + ZIP Windows + ZIP macOS khi push tag
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Wizard tạo show nhanh từ một thư mục media
-- [ ] Đóng gói cài đặt Windows/macOS + CI release
+- [ ] Chạy thử workflow release bằng tag đầu tiên; ký/notarize bản macOS
 - [ ] Lời bài hát/lower-third, Group/Wait cue, crossfade, ducking (Phase 2)
 
 ## Hạn chế đã biết
@@ -63,6 +66,10 @@ Cập nhật: cuối Phase 1 (MVP) + soạn show, kéo thả media và preflight
 - Kéo thả chỉ nhận khi đang ở tab Cue list (tab Deck chưa nhận file).
 - Preflight kiểm tra file/thiết bị/danh sách màn hình, chưa phát thử tiếng hoặc
   đo độ trễ thực tế trên máy.
+- Wizard tạo show quét cả thư mục và import lần lượt từng file; thư mục rất lớn
+  sẽ mất vài giây, chưa có nút dừng giữa chừng.
+- Workflow release chưa chạy thật trên GitHub; bản macOS chưa ký/notarize nên
+  người dùng phải mở bằng chuột phải → Open ở lần đầu.
 - Đổi tên show chỉ đổi tên hiển thị, không đổi tên thư mục package.
 
 ## Quyết định kỹ thuật đã chốt

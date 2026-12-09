@@ -4,6 +4,7 @@ import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'format.dart';
 import 'media_import.dart';
+import 'quick_show_wizard.dart';
 
 class LibraryPanel extends StatelessWidget {
   const LibraryPanel({super.key, required this.controller});
@@ -224,6 +225,19 @@ class _EmptyLibrary extends StatelessWidget {
                 ),
                 textStyle: const TextStyle(
                   fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () => showQuickShowWizard(context, controller),
+              icon: const Icon(Icons.auto_awesome_motion_rounded, size: 15),
+              label: const Text('Tạo nhanh từ thư mục'),
+              style: TextButton.styleFrom(
+                foregroundColor: ActDeckTheme.muted,
+                textStyle: const TextStyle(
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),

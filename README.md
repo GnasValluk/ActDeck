@@ -30,6 +30,8 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
   xem và chọn cue — không cần cài app, có WebSocket đẩy trạng thái
 - **Preflight** (F9): kiểm tra thiếu file media, thiết bị âm thanh, phím tắt
   trùng, cue chữ trống và màn hình output trước khi chạy show
+- **Tạo show nhanh** từ một thư mục: quét media, mỗi thư mục con thành một act,
+  xếp cue theo thứ tự tự nhiên (2 trước 10) rồi copy vào package
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
 - Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
 - Rust unit/integration test cho engine, storage, audio fade, media, remote
@@ -53,6 +55,9 @@ flutter pub get
 flutter run -d windows
 flutter build windows --debug
 ```
+
+Bản phát hành (Setup.exe Windows, ZIP portable, macOS .app) được tạo tự động khi
+push tag `v*`; xem [`docs/RELEASE.md`](docs/RELEASE.md) để build thủ công.
 
 ## Cấu trúc
 

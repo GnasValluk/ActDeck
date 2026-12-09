@@ -8,6 +8,7 @@ import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
 import 'edit_dialogs.dart';
+import 'quick_show_wizard.dart';
 import 'remote_panel.dart';
 
 class TopBar extends StatelessWidget {
@@ -113,11 +114,7 @@ class TopBar extends StatelessWidget {
                             : ActDeckTheme.green)),
           ),
           const Spacer(),
-          _TopButton(
-            icon: Icons.add_box_outlined,
-            label: 'Mới',
-            onTap: () => showNewShowDialog(context, controller),
-          ),
+          _NewShowMenu(controller: controller),
           const SizedBox(width: 8),
           _TopButton(
             icon: Icons.folder_open_rounded,
@@ -284,6 +281,112 @@ class TopBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _NewShowMenu extends StatelessWidget {
+  const _NewShowMenu({required this.controller});
+
+  final EngineController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Tạo show mới',
+      offset: const Offset(0, 46),
+      onSelected: (value) {
+        if (value == 'quick') {
+          showQuickShowWizard(context, controller);
+        } else {
+          showNewShowDialog(context, controller);
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: 'empty',
+          child: _NewShowOption(
+            icon: Icons.add_box_outlined,
+            title: 'Show trống',
+            subtitle: 'Bắt đầu với một act rỗng',
+          ),
+        ),
+        PopupMenuItem(
+          value: 'quick',
+          child: _NewShowOption(
+            icon: Icons.auto_awesome_motion_rounded,
+            title: 'Tạo nhanh từ thư mục',
+            subtitle: 'Quét cả thư mục media thành cue list',
+          ),
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: ActDeckTheme.border),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add_box_outlined, size: 16, color: ActDeckTheme.text),
+            SizedBox(width: 8),
+            Text(
+              'Mới',
+              style: TextStyle(
+                color: ActDeckTheme.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(width: 2),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 16,
+              color: ActDeckTheme.muted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NewShowOption extends StatelessWidget {
+  const _NewShowOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: ActDeckTheme.accent),
+        const SizedBox(width: 10),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              subtitle,
+              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
