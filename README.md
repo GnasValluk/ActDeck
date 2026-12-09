@@ -32,6 +32,8 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
   trùng, cue chữ trống và màn hình output trước khi chạy show
 - **Tạo show nhanh** từ một thư mục: quét media, mỗi thư mục con thành một act,
   xếp cue theo thứ tự tự nhiên (2 trước 10) rồi copy vào package
+- Tạo cue **Chờ / Chữ / Ghi chú / Dừng** trong menu act; sửa thời lượng cue
+  chờ/chữ/ảnh trực tiếp trong Inspector
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
 - Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
 - Rust unit/integration test cho engine, storage, audio fade, media, remote

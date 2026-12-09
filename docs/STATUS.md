@@ -48,11 +48,13 @@ Cập nhật: cuối Phase 1 (MVP) + soạn show, kéo thả media và preflight
       thư mục con, sắp xếp tự nhiên và import hàng loạt vào package
 - [x] Đóng gói release: script Inno Setup (`packaging/windows/actdeck.iss`) và
       workflow GitHub Actions tạo Setup.exe + ZIP Windows + ZIP macOS khi push tag
+- [x] Tạo cue Chờ / Chữ / Ghi chú / Dừng trong menu act; Inspector sửa được
+      thời lượng cue chờ/chữ/ảnh và ẩn các trường âm thanh không áp dụng
 
 ## Đang làm / mốc kế tiếp
 
 - [ ] Chạy thử workflow release bằng tag đầu tiên; ký/notarize bản macOS
-- [ ] Lời bài hát/lower-third, Group/Wait cue, crossfade, ducking (Phase 2)
+- [ ] Lời bài hát/lower-third nâng cao, Group cue, crossfade, ducking (Phase 2)
 
 ## Hạn chế đã biết
 

@@ -220,6 +220,27 @@ class EngineController extends ChangeNotifier {
     return ok;
   }
 
+  /// Add a wait/text/note/stop cue to an act.
+  Future<bool> addCue({
+    String? actId,
+    required String kind,
+    String name = '',
+    double? durationSec,
+    String? text,
+  }) async {
+    final ok = await _submit(
+      () => rust.addCue(
+        actId: actId,
+        kind: kind,
+        name: name,
+        durationSec: durationSec,
+        text: text,
+      ),
+    );
+    if (ok) markDirty();
+    return ok;
+  }
+
   /// Apply inspector edits to one cue.
   Future<void> updateCue(String cueId, rust.CueEditView edit) async {
     if (await _submit(() => rust.updateCue(cueId: cueId, edit: edit))) {

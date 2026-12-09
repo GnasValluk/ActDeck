@@ -93,6 +93,7 @@ class _CueInspectorState extends State<_CueInspector> {
   final _fadeOut = TextEditingController();
   final _start = TextEditingController();
   final _end = TextEditingController();
+  final _duration = TextEditingController();
 
   double _volume = 1.0;
   bool _looped = false;
@@ -120,6 +121,7 @@ class _CueInspectorState extends State<_CueInspector> {
       _fadeOut,
       _start,
       _end,
+      _duration,
     ]) {
       controller.dispose();
     }
@@ -127,6 +129,7 @@ class _CueInspectorState extends State<_CueInspector> {
   }
 
   static bool _differs(rust.CueView a, rust.CueView b) {
+    const durationKinds = {'wait', 'text', 'image'};
     return a.id != b.id ||
         a.name != b.name ||
         (a.volume - b.volume).abs() > 0.0001 ||
@@ -137,7 +140,9 @@ class _CueInspectorState extends State<_CueInspector> {
         a.looped != b.looped ||
         a.notes != b.notes ||
         a.text != b.text ||
-        a.hotkey != b.hotkey;
+        a.hotkey != b.hotkey ||
+        (durationKinds.contains(a.kind) &&
+            (a.durationSecs - b.durationSecs).abs() > 0.0001);
   }
 
   void _load() {
@@ -152,6 +157,7 @@ class _CueInspectorState extends State<_CueInspector> {
     _fadeOut.text = _fmt(cue.fadeOut);
     _start.text = _fmt(cue.startSec);
     _end.text = cue.endSec == null ? '' : _fmt(cue.endSec!);
+    _duration.text = _fmt(cue.durationSecs);
   }
 
   static String _fmt(double value) {
@@ -173,6 +179,8 @@ class _CueInspectorState extends State<_CueInspector> {
     final end = endText.isEmpty
         ? null
         : double.tryParse(endText)?.clamp(0.0, 86400.0);
+    final kind = widget.cue.kind;
+    final hasDuration = kind == 'wait' || kind == 'text' || kind == 'image';
     await widget.controller.updateCue(
       widget.cue.id,
       rust.CueEditView(
@@ -182,9 +190,12 @@ class _CueInspectorState extends State<_CueInspector> {
         fadeOut: _parse(_fadeOut, 0),
         startSec: _parse(_start, 0),
         endSec: end,
+        durationSec: hasDuration
+            ? _parse(_duration, widget.cue.durationSecs)
+            : null,
         looped: _looped,
         notes: _notes.text,
-        text: widget.cue.kind == 'text' ? _text.text : widget.cue.text,
+        text: kind == 'text' ? _text.text : widget.cue.text,
         hotkey: _hotkey,
       ),
     );
@@ -207,7 +218,10 @@ class _CueInspectorState extends State<_CueInspector> {
     final cue = widget.cue;
     final color = ActDeckTheme.parse(cue.color);
     final editable = !widget.controller.showMode;
+    final hasAudio = cue.kind == 'audio' || cue.kind == 'fade';
     final hasTrim = cue.kind == 'audio' || cue.kind == 'video';
+    final hasDuration =
+        cue.kind == 'wait' || cue.kind == 'text' || cue.kind == 'image';
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
       children: [
@@ -265,30 +279,42 @@ class _CueInspectorState extends State<_CueInspector> {
           enabled: editable,
           onSubmitted: (_) => _apply(),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _field(
-                _fadeIn,
-                label: 'Fade in (s)',
-                enabled: editable,
-                keyboardType: TextInputType.number,
-                onSubmitted: (_) => _apply(),
+        if (hasDuration) ...[
+          const SizedBox(height: 10),
+          _field(
+            _duration,
+            label: 'Thời lượng (s)',
+            enabled: editable,
+            keyboardType: TextInputType.number,
+            onSubmitted: (_) => _apply(),
+          ),
+        ],
+        if (hasAudio) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _field(
+                  _fadeIn,
+                  label: 'Fade in (s)',
+                  enabled: editable,
+                  keyboardType: TextInputType.number,
+                  onSubmitted: (_) => _apply(),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _field(
-                _fadeOut,
-                label: 'Fade out (s)',
-                enabled: editable,
-                keyboardType: TextInputType.number,
-                onSubmitted: (_) => _apply(),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _field(
+                  _fadeOut,
+                  label: 'Fade out (s)',
+                  enabled: editable,
+                  keyboardType: TextInputType.number,
+                  onSubmitted: (_) => _apply(),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         if (hasTrim) ...[
           const SizedBox(height: 10),
           Row(
@@ -316,70 +342,72 @@ class _CueInspectorState extends State<_CueInspector> {
             ],
           ),
         ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            const SizedBox(
-              width: 74,
-              child: Text(
-                'Âm lượng',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+        if (hasAudio) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const SizedBox(
+                width: 74,
+                child: Text(
+                  'Âm lượng',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                ),
               ),
-            ),
-            Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 6,
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 6,
+                    ),
+                  ),
+                  child: Slider(
+                    value: _volume.clamp(0.0, 1.0),
+                    onChanged: editable
+                        ? (value) => setState(() => _volume = value)
+                        : null,
+                    onChangeEnd: editable ? (_) => _apply() : null,
+                    activeColor: color,
+                    inactiveColor: ActDeckTheme.border,
                   ),
                 ),
-                child: Slider(
-                  value: _volume.clamp(0.0, 1.0),
-                  onChanged: editable
-                      ? (value) => setState(() => _volume = value)
-                      : null,
-                  onChangeEnd: editable ? (_) => _apply() : null,
-                  activeColor: color,
-                  inactiveColor: ActDeckTheme.border,
+              ),
+              SizedBox(
+                width: 38,
+                child: Text(
+                  '${(_volume * 100).round()}%',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: ActDeckTheme.text,
+                    fontSize: 11,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 38,
-              child: Text(
-                '${(_volume * 100).round()}%',
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  color: ActDeckTheme.text,
-                  fontSize: 11,
-                  fontFeatures: [FontFeature.tabularFigures()],
+            ],
+          ),
+          Row(
+            children: [
+              const SizedBox(
+                width: 74,
+                child: Text(
+                  'Lặp lại',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
                 ),
               ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            const SizedBox(
-              width: 74,
-              child: Text(
-                'Lặp lại',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+              Switch(
+                value: _looped,
+                onChanged: editable
+                    ? (value) {
+                        setState(() => _looped = value);
+                        _apply();
+                      }
+                    : null,
+                activeThumbColor: color,
               ),
-            ),
-            Switch(
-              value: _looped,
-              onChanged: editable
-                  ? (value) {
-                      setState(() => _looped = value);
-                      _apply();
-                    }
-                  : null,
-              activeThumbColor: color,
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         Row(
           children: [
             const SizedBox(

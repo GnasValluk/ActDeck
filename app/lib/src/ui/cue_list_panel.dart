@@ -9,6 +9,7 @@ import 'drop_targeting.dart';
 import 'edit_dialogs.dart';
 import 'format.dart';
 import 'media_import.dart';
+import 'special_cues.dart';
 
 class CueListPanel extends StatefulWidget {
   const CueListPanel({super.key, required this.controller});
@@ -245,6 +246,8 @@ class _ActSection extends StatelessWidget {
                 _ActMenu(
                   onAddMedia: () =>
                       addMediaToAct(context, controller, actId: act.id),
+                  onAddCue: (kind) =>
+                      addSpecialCue(context, controller, kind, actId: act.id),
                   onRename: () => _renameAct(context),
                   onDelete: () => _deleteAct(context),
                 ),
@@ -317,11 +320,13 @@ class _ActSection extends StatelessWidget {
 class _ActMenu extends StatelessWidget {
   const _ActMenu({
     required this.onAddMedia,
+    required this.onAddCue,
     required this.onRename,
     required this.onDelete,
   });
 
   final VoidCallback onAddMedia;
+  final ValueChanged<String> onAddCue;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
@@ -337,6 +342,11 @@ class _ActMenu extends StatelessWidget {
         switch (value) {
           case 'media':
             onAddMedia();
+          case 'wait':
+          case 'text':
+          case 'note':
+          case 'stop':
+            onAddCue(value);
           case 'rename':
             onRename();
           case 'delete':
@@ -348,6 +358,24 @@ class _ActMenu extends StatelessWidget {
           value: 'media',
           child: Text('Thêm media…', style: TextStyle(fontSize: 12.5)),
         ),
+        PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'wait',
+          child: Text('Thêm cue chờ…', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'text',
+          child: Text('Thêm chữ / lời…', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'note',
+          child: Text('Thêm ghi chú…', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'stop',
+          child: Text('Thêm cue dừng', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuDivider(),
         PopupMenuItem(
           value: 'rename',
           child: Text('Đổi tên act', style: TextStyle(fontSize: 12.5)),

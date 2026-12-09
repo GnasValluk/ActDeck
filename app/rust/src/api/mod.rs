@@ -588,6 +588,104 @@ pub fn import_media(act_id: Option<String>, media_path: String) -> Result<Snapsh
     Ok(respond(&engine, now))
 }
 
+/// Add a non-media cue (wait, text, note or stop) to an act.
+///
+/// The destination act defaults to the last act; if the show has no act yet,
+/// one is created. The new cue becomes the cursor so the inspector shows it.
+pub fn add_cue(
+    act_id: Option<String>,
+    kind: String,
+    name: String,
+    duration_sec: Option<f64>,
+    text: Option<String>,
+) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let cue_kind = match kind.trim().to_ascii_lowercase().as_str() {
+        "wait" => CueKind::Wait,
+        "text" => CueKind::Text,
+        "note" => CueKind::Note,
+        "stop" => CueKind::Stop,
+        other => return Err(format!("Loại cue chưa hỗ trợ: {other}")),
+    };
+
+    let name = name.trim();
+    let content = text.unwrap_or_default();
+    let content = content.trim();
+    let cue = match cue_kind {
+        CueKind::Wait => {
+            let secs = duration_sec.unwrap_or(5.0).max(0.0);
+            let title = if name.is_empty() {
+                format!("Chờ {secs} giây")
+            } else {
+                name.to_string()
+            };
+            Cue::wait(title, secs)
+        }
+        CueKind::Text => {
+            if content.is_empty() {
+                return Err("Cue chữ cần nội dung.".to_string());
+            }
+            let title = if name.is_empty() {
+                content
+                    .lines()
+                    .next()
+                    .unwrap_or("Chữ")
+                    .chars()
+                    .take(40)
+                    .collect()
+            } else {
+                name.to_string()
+            };
+            Cue::text(title, content)
+        }
+        CueKind::Note => {
+            let title = if name.is_empty() {
+                content
+                    .lines()
+                    .next()
+                    .unwrap_or("Ghi chú")
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
+            } else {
+                name.to_string()
+            };
+            let mut cue = Cue::note(if title.is_empty() {
+                "Ghi chú".to_string()
+            } else {
+                title
+            });
+            cue.notes = content.to_string();
+            cue
+        }
+        CueKind::Stop => Cue::new(
+            CueKind::Stop,
+            if name.is_empty() {
+                "Dừng tất cả".to_string()
+            } else {
+                name.to_string()
+            },
+        ),
+        _ => unreachable!("add_cue only accepts wait/text/note/stop"),
+    };
+
+    let mut engine = lock_engine();
+    let target = act_id
+        .filter(|id| !id.is_empty())
+        .filter(|id| engine.show().acts.iter().any(|act| &act.id == id))
+        .or_else(|| engine.show().acts.last().map(|act| act.id.clone()));
+    let target = match target {
+        Some(id) => id,
+        None => engine.add_act("Tiết mục 1"),
+    };
+    let cue_id = engine
+        .add_cue(&target, cue, None)
+        .ok_or_else(|| "Không thêm được cue vào act.".to_string())?;
+    engine.select(&cue_id);
+    sync_preload(&engine);
+    Ok(respond(&engine, now))
+}
+
 /// Fields the inspector can edit on an existing cue.
 pub struct CueEditView {
     pub name: String,
@@ -596,6 +694,8 @@ pub struct CueEditView {
     pub fade_out: f64,
     pub start_sec: f64,
     pub end_sec: Option<f64>,
+    /// Length of wait/text/image cues. `None` keeps the current value.
+    pub duration_sec: Option<f64>,
     pub looped: bool,
     pub notes: String,
     pub text: Option<String>,
@@ -629,6 +729,11 @@ pub fn update_cue(cue_id: String, edit: CueEditView) -> SnapshotView {
                 if let Ok(Some(secs)) = actdeck_media::probe_duration(resolve_media(media)) {
                     cue.params.duration_sec = Some(secs.max(0.0));
                 }
+            }
+        }
+        if matches!(cue.kind, CueKind::Wait | CueKind::Text | CueKind::Image) {
+            if let Some(secs) = edit.duration_sec {
+                cue.params.duration_sec = Some(secs.clamp(0.0, 86_400.0));
             }
         }
         cue.params.looped = edit.looped;

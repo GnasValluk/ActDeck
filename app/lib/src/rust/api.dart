@@ -105,6 +105,24 @@ Future<SnapshotView> importMedia({String? actId, required String mediaPath}) =>
       mediaPath: mediaPath,
     );
 
+/// Add a non-media cue (wait, text, note or stop) to an act.
+///
+/// The destination act defaults to the last act; if the show has no act yet,
+/// one is created. The new cue becomes the cursor so the inspector shows it.
+Future<SnapshotView> addCue({
+  String? actId,
+  required String kind,
+  required String name,
+  double? durationSec,
+  String? text,
+}) => RustLib.instance.api.crateApiAddCue(
+  actId: actId,
+  kind: kind,
+  name: name,
+  durationSec: durationSec,
+  text: text,
+);
+
 /// Apply inspector edits to a cue. Blank name/notes are ignored or cleared as
 /// appropriate; the change is picked up by the next autosave.
 Future<SnapshotView> updateCue({
@@ -167,6 +185,9 @@ class CueEditView {
   final double fadeOut;
   final double startSec;
   final double? endSec;
+
+  /// Length of wait/text/image cues. `None` keeps the current value.
+  final double? durationSec;
   final bool looped;
   final String notes;
   final String? text;
@@ -179,6 +200,7 @@ class CueEditView {
     required this.fadeOut,
     required this.startSec,
     this.endSec,
+    this.durationSec,
     required this.looped,
     required this.notes,
     this.text,
@@ -193,6 +215,7 @@ class CueEditView {
       fadeOut.hashCode ^
       startSec.hashCode ^
       endSec.hashCode ^
+      durationSec.hashCode ^
       looped.hashCode ^
       notes.hashCode ^
       text.hashCode ^
@@ -209,6 +232,7 @@ class CueEditView {
           fadeOut == other.fadeOut &&
           startSec == other.startSec &&
           endSec == other.endSec &&
+          durationSec == other.durationSec &&
           looped == other.looped &&
           notes == other.notes &&
           text == other.text &&
