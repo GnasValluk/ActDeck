@@ -4,7 +4,9 @@ import '../rust/api.dart' as rust;
 
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'edit_dialogs.dart';
 import 'format.dart';
+import 'media_import.dart';
 
 class CueListPanel extends StatelessWidget {
   const CueListPanel({super.key, required this.controller});
@@ -24,10 +26,40 @@ class CueListPanel extends StatelessWidget {
             actIndex: actIndex,
             act: snapshot.acts[actIndex],
           ),
+        if (!controller.showMode) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => _addAct(context),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('Thêm act'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: ActDeckTheme.text,
+                side: const BorderSide(color: ActDeckTheme.border),
+                textStyle: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         const _CueHint(),
       ],
     );
+  }
+
+  Future<void> _addAct(BuildContext context) async {
+    final name = await promptText(
+      context,
+      title: 'Thêm act',
+      label: 'Tên tiết mục',
+      initial: 'Tiết mục ${(controller.snapshot?.acts.length ?? 0) + 1}',
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await controller.addAct(name.trim());
   }
 }
 
@@ -107,6 +139,15 @@ class _ActSection extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (!controller.showMode) ...[
+                const SizedBox(width: 6),
+                _ActMenu(
+                  onAddMedia: () =>
+                      addMediaToAct(context, controller, actId: act.id),
+                  onRename: () => _renameAct(context),
+                  onDelete: () => _deleteAct(context),
+                ),
+              ],
             ],
           ),
         ),
@@ -119,6 +160,12 @@ class _ActSection extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              if (act.cues.isEmpty)
+                _EmptyAct(
+                  enabled: !controller.showMode,
+                  onAdd: () =>
+                      addMediaToAct(context, controller, actId: act.id),
+                ),
               for (var cueIndex = 0; cueIndex < act.cues.length; cueIndex++)
                 _CueRow(
                   controller: controller,
@@ -130,6 +177,107 @@ class _ActSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _renameAct(BuildContext context) async {
+    final name = await promptText(
+      context,
+      title: 'Đổi tên act',
+      label: 'Tên tiết mục',
+      initial: act.name,
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await controller.renameAct(act.id, name.trim());
+  }
+
+  Future<void> _deleteAct(BuildContext context) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Xóa act?',
+      message:
+          'Xóa "${act.name}" cùng toàn bộ ${act.cues.length} cue bên trong. '
+          'Không thể hoàn tác.',
+    );
+    if (!confirmed) return;
+    await controller.deleteAct(act.id);
+  }
+}
+
+class _ActMenu extends StatelessWidget {
+  const _ActMenu({
+    required this.onAddMedia,
+    required this.onRename,
+    required this.onDelete,
+  });
+
+  final VoidCallback onAddMedia;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Tùy chọn act',
+      icon: const Icon(Icons.more_horiz_rounded, size: 17),
+      color: ActDeckTheme.surfaceHigh,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      onSelected: (value) {
+        switch (value) {
+          case 'media':
+            onAddMedia();
+          case 'rename':
+            onRename();
+          case 'delete':
+            onDelete();
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: 'media',
+          child: Text('Thêm media…', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'rename',
+          child: Text('Đổi tên act', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'delete',
+          child: Text('Xóa act', style: TextStyle(fontSize: 12.5)),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyAct extends StatelessWidget {
+  const _EmptyAct({required this.enabled, required this.onAdd});
+
+  final bool enabled;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: enabled ? onAdd : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.playlist_add_rounded,
+              size: 17,
+              color: ActDeckTheme.muted,
+            ),
+            const SizedBox(width: 9),
+            Text(
+              enabled ? 'Thêm media để tạo cue đầu tiên' : 'Chưa có cue',
+              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

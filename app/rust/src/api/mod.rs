@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use actdeck_audio::{AudioEngine, PlayOptions};
 use actdeck_core::{
-    ActSnapshot as CoreActSnapshot, CueKind, CueSnapshot as CoreCueSnapshot,
+    Act, ActSnapshot as CoreActSnapshot, Cue, CueKind, CueSnapshot as CoreCueSnapshot,
     DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot,
     PadSnapshot as CorePadSnapshot, Show,
 };
@@ -451,6 +451,198 @@ pub fn panic_all() -> SnapshotView {
     respond(&engine, now)
 }
 
+/// Create a new empty show package (one act, no cues) and start editing it.
+///
+/// The folder must not already contain a show, so a typo in the path can never
+/// overwrite an existing performance. Media added after this call is copied
+/// into `<path>/media/`.
+pub fn new_show(name: String, path: String) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let root = PathBuf::from(path.trim());
+    if root.as_os_str().is_empty() {
+        return Err("Chưa chọn thư mục lưu show.".to_string());
+    }
+    if root.join("show.json").exists() {
+        return Err(format!(
+            "Thư mục này đã có show rồi: {}. Chọn tên khác để tránh ghi đè.",
+            root.display()
+        ));
+    }
+
+    let name = name.trim();
+    let mut show = Show::new(if name.is_empty() { "Show mới" } else { name });
+    show.acts.push(Act::new("Tiết mục 1"));
+    let package = ShowPackage::create(&root, &show).map_err(|error| error.to_string())?;
+
+    AUDIO.stop_all();
+    clear_attempted();
+    clear_probed();
+    *SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(package.root().to_path_buf());
+
+    let mut engine = lock_engine();
+    *engine = Engine::new(show);
+    *PRELOAD_KEY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    sync_preload(&engine);
+    Ok(respond(&engine, now))
+}
+
+/// Rename the current show (saved with the next autosave).
+pub fn rename_show(name: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.rename_show(name);
+    respond(&engine, now)
+}
+
+/// Append an act to the current show.
+pub fn add_act(name: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.add_act(name);
+    respond(&engine, now)
+}
+
+/// Rename an act.
+pub fn rename_act(act_id: String, name: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.rename_act(&act_id, name);
+    respond(&engine, now)
+}
+
+/// Delete an act and its cues, stopping anything it was running.
+pub fn delete_act(act_id: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.delete_act(&act_id);
+    sync_audio(&mut engine, now);
+    sync_preload(&engine);
+    respond(&engine, now)
+}
+
+/// Copy a media file into the show package and append it as a cue.
+///
+/// The destination act defaults to the last act; if the show has no act yet,
+/// one is created. The new cue becomes the cursor so the inspector shows it.
+pub fn import_media(act_id: Option<String>, media_path: String) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let source = PathBuf::from(media_path.trim());
+    if !source.is_file() {
+        return Err(format!("Không tìm thấy file media: {}", source.display()));
+    }
+    let kind = CueKind::from_media_path(&source.to_string_lossy()).ok_or_else(|| {
+        "Định dạng chưa hỗ trợ. Dùng âm thanh (mp3, wav, flac, m4a), video (mp4, mov, mkv) hoặc ảnh (jpg, png)."
+            .to_string()
+    })?;
+
+    let root = SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        .ok_or_else(|| {
+            "Chưa có show package. Tạo show mới (hoặc lưu show) trước khi thêm media.".to_string()
+        })?;
+    let package = ShowPackage::open(&root).map_err(|error| error.to_string())?;
+
+    // Probe before copying so the UI already shows the real duration.
+    let duration = actdeck_media::probe_duration(&source).ok().flatten();
+    let relative = package
+        .import_media(&source)
+        .map_err(|error| error.to_string())?;
+
+    let name = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("Media")
+        .to_string();
+    let mut cue = Cue::new(kind, name).with_media(relative);
+    if let Some(secs) = duration {
+        cue.params.duration_sec = Some(secs.max(0.0));
+    }
+    // A dropped .txt/.srt becomes a text cue; load its words rather than
+    // making the operator retype them.
+    if kind == CueKind::Text {
+        if let Ok(content) = std::fs::read_to_string(&source) {
+            cue.params.text = Some(content.chars().take(4000).collect());
+        }
+    }
+
+    let mut engine = lock_engine();
+    let target = act_id
+        .filter(|id| !id.is_empty())
+        .filter(|id| engine.show().acts.iter().any(|act| &act.id == id))
+        .or_else(|| engine.show().acts.last().map(|act| act.id.clone()));
+    let target = match target {
+        Some(id) => id,
+        None => engine.add_act("Tiết mục 1"),
+    };
+    let cue_id = engine
+        .add_cue(&target, cue, None)
+        .ok_or_else(|| "Không thêm được cue vào act.".to_string())?;
+    engine.select(&cue_id);
+    sync_preload(&engine);
+    Ok(respond(&engine, now))
+}
+
+/// Fields the inspector can edit on an existing cue.
+pub struct CueEditView {
+    pub name: String,
+    pub volume: f64,
+    pub fade_in: f64,
+    pub fade_out: f64,
+    pub start_sec: f64,
+    pub end_sec: Option<f64>,
+    pub looped: bool,
+    pub notes: String,
+    pub text: Option<String>,
+    pub hotkey: Option<String>,
+}
+
+/// Apply inspector edits to a cue. Blank name/notes are ignored or cleared as
+/// appropriate; the change is picked up by the next autosave.
+pub fn update_cue(cue_id: String, edit: CueEditView) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    if let Some(cue) = engine.show_mut().find_cue_mut(&cue_id) {
+        let name = edit.name.trim();
+        if !name.is_empty() {
+            cue.name = name.to_string();
+        }
+        cue.params.volume = edit.volume.clamp(0.0, 1.0);
+        cue.params.fade_in = edit.fade_in.max(0.0);
+        cue.params.fade_out = edit.fade_out.max(0.0);
+        cue.params.start_sec = edit.start_sec.max(0.0);
+        cue.params.end_sec = edit.end_sec.filter(|end| *end > cue.params.start_sec);
+        if cue.params.end_sec.is_some() {
+            // Trimming replaces the probed estimate so duration follows the trim.
+            cue.params.duration_sec = None;
+        }
+        cue.params.looped = edit.looped;
+        cue.notes = edit.notes;
+        cue.params.text = edit.text.filter(|text| !text.trim().is_empty());
+        cue.trigger.hotkey = edit
+            .hotkey
+            .map(|key| key.trim().to_ascii_uppercase())
+            .filter(|key| !key.is_empty());
+    }
+    sync_preload(&engine);
+    respond(&engine, now)
+}
+
+/// Delete one cue from the show.
+pub fn delete_cue(cue_id: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.delete_cue(&cue_id);
+    sync_audio(&mut engine, now);
+    sync_preload(&engine);
+    respond(&engine, now)
+}
+
 /// Save the current show into an `.actdeck` package directory.
 pub fn save_show(path: String) -> Result<SnapshotView, String> {
     let now = now_ms();
@@ -741,6 +933,8 @@ pub struct CueView {
     pub volume: f64,
     pub fade_in: f64,
     pub fade_out: f64,
+    pub start_sec: f64,
+    pub end_sec: Option<f64>,
     pub looped: bool,
     pub trigger_label: String,
     pub is_next: bool,
@@ -842,6 +1036,8 @@ fn cue_view(cue: CoreCueSnapshot) -> CueView {
         volume: cue.volume,
         fade_in: cue.fade_in,
         fade_out: cue.fade_out,
+        start_sec: cue.start_sec,
+        end_sec: cue.end_sec,
         looped: cue.looped,
         trigger_label: cue.trigger_label,
         is_next: cue.is_next,

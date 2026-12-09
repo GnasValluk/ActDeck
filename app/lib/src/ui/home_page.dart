@@ -264,6 +264,14 @@ class _HomePageState extends State<HomePage> {
       ): () =>
           showRemoteDialog(context, _controller),
     };
+    for (final act in _controller.snapshot?.acts ?? const []) {
+      for (final cue in act.cues) {
+        final key = _keyForLabel(cue.hotkey);
+        if (key != null) {
+          bindings[SingleActivator(key)] = () => _controller.triggerCue(cue.id);
+        }
+      }
+    }
     for (final page in _controller.snapshot?.deckPages ?? const []) {
       for (final pad in page.pads) {
         final key = _keyForLabel(pad.key);

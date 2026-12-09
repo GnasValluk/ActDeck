@@ -37,6 +37,33 @@ cập nhật thời gian còn lại.
   `saveShow` qua đúng hàng đợi command (không chen giữa GO/PANIC).
 - Khi chưa lưu lần nào (đang chạy demo) thì không autosave; demo luôn tái tạo được.
 
+## Soạn show (authoring)
+
+```
+Flutter (Inspector / nút +) ──FFI──▶ Engine (show + cursor + runtime)
+                                        │
+                          ShowPackage::import_media ──▶ <show>/media/
+                                        │
+                                   autosave 5 s
+```
+
+- Mọi thao tác soạn show đi qua `Engine` (`new_show`, `add_act`, `import_media`,
+  `update_cue`, `delete_cue`, `delete_act`…), không sửa `Show` từ Dart. Nhờ vậy
+  `locations` (thứ tự GO), con trỏ, runtime và preload được cập nhật cùng lúc.
+- `resync_locations` giữ con trỏ theo **cue id**: thêm cue trước/giữa không làm
+  nhảy cue kế tiếp; xóa cue đang chọn thì con trỏ rơi về cue kế bên. Xóa cue
+  đang chạy sẽ bỏ runtime của nó, `sync_audio` thấy vậy và dừng voice.
+- Thêm media: `ShowPackage::import_media` copy file vào `media/` (trùng tên thì
+  thêm hậu tố) rồi trả đường dẫn tương đối; duration được probe từ file nguồn
+  trước khi copy. File `.txt`/`.srt` được đọc vào `params.text` để hiện chữ.
+- Khi chưa có package trên đĩa (demo), lần thêm media đầu tiên mở hộp thoại tạo
+  show: `new_show(name, path)` tạo `show.json` + `media/`, từ chối ghi đè thư
+  mục đã có show.
+- Sửa cue trong Inspector ghi đè một `CueEditView` (tên, volume, fade, trim,
+  lặp, ghi chú, chữ, hotkey). Trim `end` làm duration suy ra từ trim; hotkey
+  F1–F8 được đăng ký thành shortcut toàn cục (pad của Deck vẫn được ưu tiên).
+- Sau mỗi thay đổi controller bật cờ dirty; autosave 5 giây ghi `show.json`.
+
 ## Remote điện thoại
 
 ```

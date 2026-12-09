@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'format.dart';
+import 'media_import.dart';
 
 class LibraryPanel extends StatelessWidget {
   const LibraryPanel({super.key, required this.controller});
@@ -32,8 +33,8 @@ class LibraryPanel extends StatelessWidget {
                 ),
                 const Spacer(),
                 IconButton(
-                  tooltip: 'Nhập media (mốc tiếp theo)',
-                  onPressed: null,
+                  tooltip: 'Thêm media vào show',
+                  onPressed: () => addMediaToAct(context, controller),
                   icon: const Icon(Icons.add_rounded, size: 17),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
@@ -46,7 +47,7 @@ class LibraryPanel extends StatelessWidget {
           ),
           Expanded(
             child: entries.isEmpty
-                ? const _EmptyLibrary()
+                ? _EmptyLibrary(controller: controller)
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                     itemCount: entries.length,
@@ -189,25 +190,43 @@ class _MediaTile extends StatelessWidget {
 }
 
 class _EmptyLibrary extends StatelessWidget {
-  const _EmptyLibrary();
+  const _EmptyLibrary({required this.controller});
+
+  final EngineController controller;
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(22),
+        padding: const EdgeInsets.all(22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            const Icon(
               Icons.folder_copy_outlined,
               color: ActDeckTheme.border,
               size: 32,
             ),
-            SizedBox(height: 10),
-            Text(
+            const SizedBox(height: 10),
+            const Text(
               'Chưa có media',
               style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => addMediaToAct(context, controller),
+              icon: const Icon(Icons.add_rounded, size: 15),
+              label: const Text('Thêm file'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: ActDeckTheme.accent,
+                side: BorderSide(
+                  color: ActDeckTheme.accent.withValues(alpha: 0.4),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),

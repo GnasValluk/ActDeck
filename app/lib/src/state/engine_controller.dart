@@ -182,6 +182,55 @@ class EngineController extends ChangeNotifier {
     return ok;
   }
 
+  /// Create an empty show package at `path` and start editing it.
+  Future<bool> newShow(String name, String path) async {
+    final ok = await _submit(() => rust.newShow(name: name, path: path));
+    if (ok) {
+      _showPath = path;
+      _dirty = false;
+      await _remember(path);
+    }
+    return ok;
+  }
+
+  Future<void> renameShow(String name) async {
+    if (await _submit(() => rust.renameShow(name: name))) markDirty();
+  }
+
+  Future<void> addAct(String name) async {
+    if (await _submit(() => rust.addAct(name: name))) markDirty();
+  }
+
+  Future<void> renameAct(String actId, String name) async {
+    if (await _submit(() => rust.renameAct(actId: actId, name: name))) {
+      markDirty();
+    }
+  }
+
+  Future<void> deleteAct(String actId) async {
+    if (await _submit(() => rust.deleteAct(actId: actId))) markDirty();
+  }
+
+  /// Copy a media file into the show package as a new cue.
+  Future<bool> importMedia({String? actId, required String path}) async {
+    final ok = await _submit(
+      () => rust.importMedia(actId: actId, mediaPath: path),
+    );
+    if (ok) markDirty();
+    return ok;
+  }
+
+  /// Apply inspector edits to one cue.
+  Future<void> updateCue(String cueId, rust.CueEditView edit) async {
+    if (await _submit(() => rust.updateCue(cueId: cueId, edit: edit))) {
+      markDirty();
+    }
+  }
+
+  Future<void> deleteCue(String cueId) async {
+    if (await _submit(() => rust.deleteCue(cueId: cueId))) markDirty();
+  }
+
   /// Keep the session pointer best-effort: a read-only config folder must not
   /// turn a successful show save into an error.
   Future<void> _remember(String path) async {
@@ -215,6 +264,12 @@ class EngineController extends ChangeNotifier {
 
   String get defaultSavePath {
     final showName = _snapshot?.showName ?? 'ActDeck Show';
+    return savePathFor(showName);
+  }
+
+  /// `Documents/ActDeck/<safe name>.actdeck`, used as the default for a new
+  /// show or for "save as".
+  String savePathFor(String showName) {
     final safe = showName
         .replaceAll(RegExp(r'[<>:"/\\|?*]'), '-')
         .replaceAll(RegExp(r'\s+'), ' ')

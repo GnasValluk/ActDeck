@@ -71,6 +71,51 @@ Future<SnapshotView> setOutputDisplay({
 /// configured panic fade instead of cutting with a click.
 Future<SnapshotView> panicAll() => RustLib.instance.api.crateApiPanicAll();
 
+/// Create a new empty show package (one act, no cues) and start editing it.
+///
+/// The folder must not already contain a show, so a typo in the path can never
+/// overwrite an existing performance. Media added after this call is copied
+/// into `<path>/media/`.
+Future<SnapshotView> newShow({required String name, required String path}) =>
+    RustLib.instance.api.crateApiNewShow(name: name, path: path);
+
+/// Rename the current show (saved with the next autosave).
+Future<SnapshotView> renameShow({required String name}) =>
+    RustLib.instance.api.crateApiRenameShow(name: name);
+
+/// Append an act to the current show.
+Future<SnapshotView> addAct({required String name}) =>
+    RustLib.instance.api.crateApiAddAct(name: name);
+
+/// Rename an act.
+Future<SnapshotView> renameAct({required String actId, required String name}) =>
+    RustLib.instance.api.crateApiRenameAct(actId: actId, name: name);
+
+/// Delete an act and its cues, stopping anything it was running.
+Future<SnapshotView> deleteAct({required String actId}) =>
+    RustLib.instance.api.crateApiDeleteAct(actId: actId);
+
+/// Copy a media file into the show package and append it as a cue.
+///
+/// The destination act defaults to the last act; if the show has no act yet,
+/// one is created. The new cue becomes the cursor so the inspector shows it.
+Future<SnapshotView> importMedia({String? actId, required String mediaPath}) =>
+    RustLib.instance.api.crateApiImportMedia(
+      actId: actId,
+      mediaPath: mediaPath,
+    );
+
+/// Apply inspector edits to a cue. Blank name/notes are ignored or cleared as
+/// appropriate; the change is picked up by the next autosave.
+Future<SnapshotView> updateCue({
+  required String cueId,
+  required CueEditView edit,
+}) => RustLib.instance.api.crateApiUpdateCue(cueId: cueId, edit: edit);
+
+/// Delete one cue from the show.
+Future<SnapshotView> deleteCue({required String cueId}) =>
+    RustLib.instance.api.crateApiDeleteCue(cueId: cueId);
+
 /// Save the current show into an `.actdeck` package directory.
 Future<SnapshotView> saveShow({required String path}) =>
     RustLib.instance.api.crateApiSaveShow(path: path);
@@ -114,6 +159,62 @@ class ActView {
           cues == other.cues;
 }
 
+/// Fields the inspector can edit on an existing cue.
+class CueEditView {
+  final String name;
+  final double volume;
+  final double fadeIn;
+  final double fadeOut;
+  final double startSec;
+  final double? endSec;
+  final bool looped;
+  final String notes;
+  final String? text;
+  final String? hotkey;
+
+  const CueEditView({
+    required this.name,
+    required this.volume,
+    required this.fadeIn,
+    required this.fadeOut,
+    required this.startSec,
+    this.endSec,
+    required this.looped,
+    required this.notes,
+    this.text,
+    this.hotkey,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      volume.hashCode ^
+      fadeIn.hashCode ^
+      fadeOut.hashCode ^
+      startSec.hashCode ^
+      endSec.hashCode ^
+      looped.hashCode ^
+      notes.hashCode ^
+      text.hashCode ^
+      hotkey.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CueEditView &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          volume == other.volume &&
+          fadeIn == other.fadeIn &&
+          fadeOut == other.fadeOut &&
+          startSec == other.startSec &&
+          endSec == other.endSec &&
+          looped == other.looped &&
+          notes == other.notes &&
+          text == other.text &&
+          hotkey == other.hotkey;
+}
+
 class CueView {
   final String id;
   final String name;
@@ -136,6 +237,8 @@ class CueView {
   final double volume;
   final double fadeIn;
   final double fadeOut;
+  final double startSec;
+  final double? endSec;
   final bool looped;
   final String triggerLabel;
   final bool isNext;
@@ -159,6 +262,8 @@ class CueView {
     required this.volume,
     required this.fadeIn,
     required this.fadeOut,
+    required this.startSec,
+    this.endSec,
     required this.looped,
     required this.triggerLabel,
     required this.isNext,
@@ -184,6 +289,8 @@ class CueView {
       volume.hashCode ^
       fadeIn.hashCode ^
       fadeOut.hashCode ^
+      startSec.hashCode ^
+      endSec.hashCode ^
       looped.hashCode ^
       triggerLabel.hashCode ^
       isNext.hashCode;
@@ -211,6 +318,8 @@ class CueView {
           volume == other.volume &&
           fadeIn == other.fadeIn &&
           fadeOut == other.fadeOut &&
+          startSec == other.startSec &&
+          endSec == other.endSec &&
           looped == other.looped &&
           triggerLabel == other.triggerLabel &&
           isNext == other.isNext;

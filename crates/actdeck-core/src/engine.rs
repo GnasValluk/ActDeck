@@ -84,6 +84,9 @@ pub struct CueSnapshot {
     pub volume: f64,
     pub fade_in: f64,
     pub fade_out: f64,
+    /// Trim in/out points in seconds (media cues).
+    pub start_sec: f64,
+    pub end_sec: Option<f64>,
     pub looped: bool,
     pub trigger_label: String,
     pub is_next: bool,
@@ -181,6 +184,97 @@ impl Engine {
 
     pub fn show(&self) -> &Show {
         &self.show
+    }
+
+    /// Mutable access for authoring commands. Callers must keep the cue order
+    /// consistent afterwards; the engine mutation helpers below do that.
+    pub fn show_mut(&mut self) -> &mut Show {
+        &mut self.show
+    }
+
+    /// Rename the show.
+    pub fn rename_show(&mut self, name: impl Into<String>) {
+        let name = name.into();
+        let name = name.trim();
+        if !name.is_empty() {
+            self.show.name = name.to_string();
+        }
+    }
+
+    /// Append an act. Returns its id so the UI can target it right away.
+    pub fn add_act(&mut self, name: impl Into<String>) -> String {
+        let mut name = name.into();
+        if name.trim().is_empty() {
+            name = format!("Tiết mục {}", self.show.acts.len() + 1);
+        }
+        let act = crate::model::Act::new(name.trim());
+        let id = act.id.clone();
+        self.show.acts.push(act);
+        self.resync_locations();
+        id
+    }
+
+    pub fn rename_act(&mut self, act_id: &str, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        match self.show.acts.iter_mut().find(|act| act.id == act_id) {
+            Some(act) => {
+                act.name = name.to_string();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Remove an act and everything in it, stopping any cue it was running.
+    pub fn delete_act(&mut self, act_id: &str) -> bool {
+        let before = self.show.acts.len();
+        self.show.acts.retain(|act| act.id != act_id);
+        if self.show.acts.len() == before {
+            return false;
+        }
+        self.resync_locations();
+        true
+    }
+
+    /// Insert a cue into `act_id`, after `after_cue_id` when given, otherwise at
+    /// the end of the act. Returns the new cue id.
+    pub fn add_cue(
+        &mut self,
+        act_id: &str,
+        cue: Cue,
+        after_cue_id: Option<&str>,
+    ) -> Option<String> {
+        let act = self.show.acts.iter_mut().find(|act| act.id == act_id)?;
+        let index = after_cue_id
+            .and_then(|anchor| act.cues.iter().position(|cue| cue.id == anchor))
+            .map(|index| index + 1)
+            .unwrap_or(act.cues.len());
+        let id = cue.id.clone();
+        act.cues.insert(index, cue);
+        self.resync_locations();
+        Some(id)
+    }
+
+    /// Remove one cue, keeping the cursor on the same neighbouring cue.
+    pub fn delete_cue(&mut self, cue_id: &str) -> bool {
+        let mut removed = false;
+        for act in &mut self.show.acts {
+            let before = act.cues.len();
+            act.cues.retain(|cue| cue.id != cue_id);
+            if act.cues.len() != before {
+                removed = true;
+                break;
+            }
+        }
+        if !removed {
+            return false;
+        }
+        self.resync_locations();
+        true
     }
 
     /// Point the main screen output at a display. `display_id` is the stable OS
@@ -504,6 +598,8 @@ impl Engine {
             volume: cue.params.volume,
             fade_in: cue.params.fade_in,
             fade_out: cue.params.fade_out,
+            start_sec: cue.params.start_sec,
+            end_sec: cue.params.end_sec,
             looped: cue.params.looped,
             trigger_label: cue.trigger.mode.label().to_string(),
             is_next: next_id == Some(cue.id.as_str()),
@@ -558,6 +654,26 @@ impl Engine {
             }
             runtime.ends_at_ms = None;
         }
+    }
+
+    /// Rebuild the flattened cue order after a show edit and keep the cursor on
+    /// the same cue id (or the closest valid index when that cue was deleted).
+    fn resync_locations(&mut self) {
+        let anchor = self.locations.get(self.cursor).map(|l| l.cue_id.clone());
+        let locations = self.show.cue_locations();
+        let ids: std::collections::HashSet<String> = locations
+            .iter()
+            .map(|location| location.cue_id.clone())
+            .collect();
+        self.runtime.retain(|id, _| ids.contains(id));
+        for location in &locations {
+            self.runtime.entry(location.cue_id.clone()).or_default();
+        }
+        self.cursor = anchor
+            .and_then(|id| locations.iter().position(|location| location.cue_id == id))
+            .unwrap_or_else(|| self.cursor.min(locations.len()));
+        self.locations = locations;
+        self.refresh_ready();
     }
 
     /// Keep exactly one cue in `Ready`: the cue under the cursor.
@@ -756,6 +872,88 @@ mod tests {
         assert!(!snapshot.deck_pages.is_empty());
         assert!(snapshot.next_cue_id.is_some());
         assert_eq!(snapshot.last_event, "Sẵn sàng. Bấm GO để bắt đầu.");
+    }
+
+    #[test]
+    fn adding_and_deleting_cues_keeps_the_cursor_valid() {
+        let (show, first, second) = two_cues();
+        let mut engine = Engine::new(show);
+
+        // Cursor is on the first cue; inserting after it must not move it.
+        let inserted = Cue::audio("Inserted", "inserted.mp3").with_duration(3.0);
+        let inserted_id = inserted.id.clone();
+        assert_eq!(
+            engine.add_cue(
+                engine.show().acts[0].id.clone().as_str(),
+                inserted,
+                Some(&first)
+            ),
+            Some(inserted_id.clone())
+        );
+        assert_eq!(engine.next_cue_id(), Some(first.as_str()));
+
+        // The new cue sits between the first and the second cue.
+        let order: Vec<String> = engine
+            .snapshot(0)
+            .acts
+            .into_iter()
+            .flat_map(|act| act.cues.into_iter().map(|cue| cue.id))
+            .collect();
+        assert_eq!(
+            order,
+            vec![first.clone(), inserted_id.clone(), second.clone()]
+        );
+
+        // Deleting the cue under the cursor moves it to the next cue.
+        assert!(engine.delete_cue(&first));
+        assert_eq!(engine.next_cue_id(), Some(inserted_id.as_str()));
+        assert_eq!(engine.state_of(&inserted_id), CueState::Ready);
+        assert!(!engine.delete_cue(&first));
+    }
+
+    #[test]
+    fn deleting_a_playing_cue_stops_it() {
+        let (show, first, _) = two_cues();
+        let mut engine = Engine::new(show);
+        engine.go(0);
+        assert_eq!(engine.state_of(&first), CueState::Playing);
+
+        assert!(engine.delete_cue(&first));
+        assert!(engine.playing_ids().is_empty());
+        assert!(engine.show().find_cue(&first).is_none());
+    }
+
+    #[test]
+    fn acts_can_be_added_renamed_and_deleted() {
+        let mut engine = Engine::new(Show::new("Empty"));
+        assert!(engine.snapshot(0).acts.is_empty());
+
+        let act_id = engine.add_act("Mở màn");
+        assert_eq!(engine.snapshot(0).acts[0].name, "Mở màn");
+
+        let cue = Cue::audio("Song", "media/song.mp3").with_duration(5.0);
+        let cue_id = cue.id.clone();
+        engine.add_cue(&act_id, cue, None).unwrap();
+        assert_eq!(engine.next_cue_id(), Some(cue_id.as_str()));
+
+        assert!(engine.rename_act(&act_id, "Khai mạc"));
+        assert_eq!(engine.snapshot(0).acts[0].name, "Khai mạc");
+        assert!(!engine.rename_act("missing", "x"));
+        assert!(!engine.rename_act(&act_id, "   "));
+
+        assert!(engine.delete_act(&act_id));
+        assert!(engine.snapshot(0).acts.is_empty());
+        assert!(engine.next_cue_id().is_none());
+        assert!(!engine.delete_act(&act_id));
+    }
+
+    #[test]
+    fn show_can_be_renamed() {
+        let mut engine = Engine::new(Show::demo());
+        engine.rename_show("  Văn nghệ 2027  ");
+        assert_eq!(engine.snapshot(0).show_name, "Văn nghệ 2027");
+        engine.rename_show("   ");
+        assert_eq!(engine.snapshot(0).show_name, "Văn nghệ 2027");
     }
 
     #[test]

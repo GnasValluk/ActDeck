@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật: cuối Phase 1 (MVP), chuẩn bị đóng gói.
+Cập nhật: cuối Phase 1 (MVP) + soạn show cơ bản trong app.
 
 ## Đã xong
 
@@ -33,11 +33,19 @@ Cập nhật: cuối Phase 1 (MVP), chuẩn bị đóng gói.
 - [x] Remote điện thoại qua Wi-Fi: bật/tắt trong app, QR + link có token,
       trang web điều khiển (GO/Next/Prev/PANIC, chọn cue), WebSocket đẩy state
 - [x] Test end-to-end cho remote: HTTP API, xác thực token, WebSocket, pump
+- [x] Tạo show mới (1 act trống), thêm/đổi tên/xóa act ngay trong app
+- [x] Thêm media bằng hộp chọn file: tự nhận audio/video/ảnh/chữ, probe duration,
+      copy file vào `media/` của package (không phá file gốc)
+- [x] Sửa cue trong Inspector: tên, âm lượng, fade in/out, trim start/end, lặp,
+      ghi chú, nội dung chữ, phím tắt F1–F8; xóa cue có xác nhận
+- [x] Mọi thay đổi đi qua engine rồi autosave; con trỏ và cue đang chạy được giữ
+      đúng khi thêm/xóa cue hoặc act
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Đóng gói cài đặt Windows/macOS + CI release
+- [ ] Kéo thả media từ ngoài vào cue list (hiện thêm qua hộp chọn file)
 - [ ] Preflight trước show (thiếu file, thiết bị/màn hình) + wizard tạo show nhanh
+- [ ] Đóng gói cài đặt Windows/macOS + CI release
 - [ ] Lời bài hát/lower-third, Group/Wait cue, crossfade, ducking (Phase 2)
 
 ## Hạn chế đã biết
@@ -48,6 +56,9 @@ Cập nhật: cuối Phase 1 (MVP), chuẩn bị đóng gói.
   chưa có service worker nên cần mạng Wi-Fi khi dùng.
 - Trang remote là web (không phải app store); phù hợp MVP, app mobile native
   để Phase 3.
+- Chưa có kéo-thả media; thêm file qua hộp chọn. Chưa sửa trigger/auto-follow
+  hay gán deck pad trong UI (dùng file show hoặc code).
+- Đổi tên show chỉ đổi tên hiển thị, không đổi tên thư mục package.
 
 ## Quyết định kỹ thuật đã chốt
 
@@ -55,3 +66,5 @@ Cập nhật: cuối Phase 1 (MVP), chuẩn bị đóng gói.
 - Engine nhận `now_ms` từ ngoài → test được bằng đồng hồ giả.
 - Show package là thư mục (sau này có thể zip) để copy sang máy khác vẫn chạy.
 - MVP ưu tiên Windows; mobile giai đoạn đầu chỉ làm remote.
+- Soạn show đi qua engine (không sửa model từ Dart) để con trỏ, preload và
+  autosave luôn nhất quán; media được copy vào package ngay khi thêm.

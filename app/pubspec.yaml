@@ -46,6 +46,7 @@ dependencies:
   screen_retriever: ^0.2.2
   window_manager: ^0.5.2
   qr_flutter: ^4.1.0
+  file_selector: ^1.0.3
 
 dev_dependencies:
   flutter_test:

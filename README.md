@@ -10,13 +10,16 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - **Cầu nối:** `flutter_rust_bridge`
 - **Offline-first**, không cần mạng khi chạy show
 
-> Trạng thái hiện tại: **giữa Phase 1**. Đã có Rust cue engine có test, lưu/mở show
-> package, phát audio/video/ảnh thật, output fullscreen và remote điện thoại
-> qua Wi-Fi. Xem [`docs/STATUS.md`](docs/STATUS.md).
+> Trạng thái hiện tại: **cuối Phase 1 (MVP)**. Đã có Rust cue engine có test, soạn
+> show ngay trong app, phát audio/video/ảnh thật, output fullscreen và remote
+> điện thoại qua Wi-Fi. Xem [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Tính năng đã có
 
 - Show → Act → Cue, cue list chạy bằng GO / Next / Prev
+- Tạo show mới, thêm/đổi tên/xóa act, thêm media bằng hộp chọn file
+  (tự nhận audio/video/ảnh/chữ và copy vào package)
+- Inspector sửa tên, âm lượng, fade, trim, lặp, ghi chú, phím tắt; xóa cue
 - Cue engine state machine: `Idle → Ready → Playing → Done`
 - Auto-continue & auto-follow (có delay), PANIC dừng tất cả
 - Deck pad, chọn thiết bị output, output fullscreen màn hình thứ hai

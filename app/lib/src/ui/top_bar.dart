@@ -7,6 +7,7 @@ import '../output/display_utils.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
+import 'edit_dialogs.dart';
 import 'remote_panel.dart';
 
 class TopBar extends StatelessWidget {
@@ -69,11 +70,20 @@ class TopBar extends StatelessWidget {
                   letterSpacing: -0.3,
                 ),
               ),
-              Text(
-                snapshot?.showName ?? 'Đang khởi động…',
-                style: const TextStyle(
-                  color: ActDeckTheme.muted,
-                  fontSize: 11.5,
+              InkWell(
+                onTap: controller.showMode ? null : () => _renameShow(context),
+                borderRadius: BorderRadius.circular(4),
+                child: Tooltip(
+                  message: controller.showMode ? '' : 'Bấm để đổi tên show',
+                  child: Text(
+                    snapshot?.showName ?? 'Đang khởi động…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: ActDeckTheme.muted,
+                      fontSize: 11.5,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -103,6 +113,12 @@ class TopBar extends StatelessWidget {
                             : ActDeckTheme.green)),
           ),
           const Spacer(),
+          _TopButton(
+            icon: Icons.add_box_outlined,
+            label: 'Mới',
+            onTap: () => showNewShowDialog(context, controller),
+          ),
+          const SizedBox(width: 8),
           _TopButton(
             icon: Icons.folder_open_rounded,
             label: 'Mở',
@@ -149,6 +165,19 @@ class TopBar extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _renameShow(BuildContext context) async {
+    final name = await promptText(
+      context,
+      title: 'Đổi tên show',
+      label: 'Tên show',
+      initial: controller.snapshot?.showName ?? '',
+      description:
+          'Chỉ đổi tên hiển thị. Thư mục show trên máy vẫn giữ nguyên.',
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await controller.renameShow(name.trim());
   }
 
   Future<void> _saveShow(BuildContext context) async {
