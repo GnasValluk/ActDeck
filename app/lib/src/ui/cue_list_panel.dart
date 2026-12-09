@@ -1,57 +1,155 @@
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
 import '../rust/api.dart' as rust;
 
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'drop_targeting.dart';
 import 'edit_dialogs.dart';
 import 'format.dart';
 import 'media_import.dart';
 
-class CueListPanel extends StatelessWidget {
+class CueListPanel extends StatefulWidget {
   const CueListPanel({super.key, required this.controller});
 
   final EngineController controller;
 
   @override
+  State<CueListPanel> createState() => _CueListPanelState();
+}
+
+class _CueListPanelState extends State<CueListPanel> {
+  /// Act widgets need a stable render object so a drag can be mapped to the act
+  /// under the pointer.
+  final Map<String, GlobalKey> _actKeys = {};
+  bool _dragging = false;
+  String? _hoverActId;
+
+  EngineController get controller => widget.controller;
+
+  @override
   Widget build(BuildContext context) {
     final snapshot = controller.snapshot;
     if (snapshot == null) return const SizedBox.shrink();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-      children: [
-        for (var actIndex = 0; actIndex < snapshot.acts.length; actIndex++)
-          _ActSection(
-            controller: controller,
-            actIndex: actIndex,
-            act: snapshot.acts[actIndex],
+
+    final actIds = snapshot.acts.map((act) => act.id).toSet();
+    _actKeys.removeWhere((id, _) => !actIds.contains(id));
+
+    return DropTarget(
+      enable: !controller.showMode,
+      onDragEntered: (details) => _onDragUpdate(details.globalPosition),
+      onDragUpdated: (details) => _onDragUpdate(details.globalPosition),
+      onDragExited: (_) {
+        if (_dragging) {
+          setState(() {
+            _dragging = false;
+            _hoverActId = null;
+          });
+        }
+      },
+      onDragDone: _onDrop,
+      child: Stack(
+        children: [
+          ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            children: [
+              for (
+                var actIndex = 0;
+                actIndex < snapshot.acts.length;
+                actIndex++
+              )
+                _ActSection(
+                  key: _keyFor(snapshot.acts[actIndex].id),
+                  controller: controller,
+                  actIndex: actIndex,
+                  act: snapshot.acts[actIndex],
+                  highlighted:
+                      _dragging && _hoverActId == snapshot.acts[actIndex].id,
+                ),
+              if (!controller.showMode) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _addAct,
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Thêm act'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ActDeckTheme.text,
+                      side: const BorderSide(color: ActDeckTheme.border),
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              _CueHint(dragging: _dragging),
+            ],
           ),
-        if (!controller.showMode) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () => _addAct(context),
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('Thêm act'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: ActDeckTheme.text,
-                side: const BorderSide(color: ActDeckTheme.border),
-                textStyle: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
+          if (_dragging && !controller.showMode)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _DropOverlay(
+                  actName: _hoverActName,
+                  anyAct: actIds.isNotEmpty,
                 ),
               ),
             ),
-          ),
         ],
-        const SizedBox(height: 8),
-        const _CueHint(),
-      ],
+      ),
     );
   }
 
-  Future<void> _addAct(BuildContext context) async {
+  GlobalKey _keyFor(String actId) => _actKeys.putIfAbsent(actId, GlobalKey.new);
+
+  String? get _hoverActName {
+    final id = _hoverActId;
+    if (id == null) return null;
+    for (final act in controller.snapshot?.acts ?? const <rust.ActView>[]) {
+      if (act.id == id) return act.name;
+    }
+    return null;
+  }
+
+  List<({String id, Rect rect})> _actRects() {
+    final rects = <({String id, Rect rect})>[];
+    for (final act in controller.snapshot?.acts ?? const <rust.ActView>[]) {
+      final box = _actKeys[act.id]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      rects.add((id: act.id, rect: box.localToGlobal(Offset.zero) & box.size));
+    }
+    return rects;
+  }
+
+  void _onDragUpdate(Offset globalPosition) {
+    final actId = actIdAtPosition(_actRects(), globalPosition);
+    if (_dragging && actId == _hoverActId) return;
+    setState(() {
+      _dragging = true;
+      _hoverActId = actId;
+    });
+  }
+
+  Future<void> _onDrop(DropDoneDetails details) async {
+    final actId = actIdAtPosition(_actRects(), details.globalPosition);
+    setState(() {
+      _dragging = false;
+      _hoverActId = null;
+    });
+    if (!mounted || details.files.isEmpty) return;
+    await importMediaPaths(
+      context,
+      controller,
+      actId: actId,
+      paths: details.files.map((file) => file.path),
+    );
+  }
+
+  Future<void> _addAct() async {
     final name = await promptText(
       context,
       title: 'Thêm act',
@@ -65,14 +163,17 @@ class CueListPanel extends StatelessWidget {
 
 class _ActSection extends StatelessWidget {
   const _ActSection({
+    super.key,
     required this.controller,
     required this.actIndex,
     required this.act,
+    this.highlighted = false,
   });
 
   final EngineController controller;
   final int actIndex;
   final rust.ActView act;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -153,9 +254,16 @@ class _ActSection extends StatelessWidget {
         ),
         Container(
           decoration: BoxDecoration(
-            color: ActDeckTheme.panel,
+            color: highlighted
+                ? ActDeckTheme.accent.withValues(alpha: 0.07)
+                : ActDeckTheme.panel,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: ActDeckTheme.border),
+            border: Border.all(
+              color: highlighted
+                  ? ActDeckTheme.accent.withValues(alpha: 0.65)
+                  : ActDeckTheme.border,
+              width: highlighted ? 1.4 : 1,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -163,9 +271,11 @@ class _ActSection extends StatelessWidget {
               if (act.cues.isEmpty)
                 _EmptyAct(
                   enabled: !controller.showMode,
+                  highlighted: highlighted,
                   onAdd: () =>
                       addMediaToAct(context, controller, actId: act.id),
                 ),
+              if (highlighted && act.cues.isNotEmpty) ...[const _DropRow()],
               for (var cueIndex = 0; cueIndex < act.cues.length; cueIndex++)
                 _CueRow(
                   controller: controller,
@@ -251,11 +361,47 @@ class _ActMenu extends StatelessWidget {
   }
 }
 
+class _DropRow extends StatelessWidget {
+  const _DropRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: ActDeckTheme.accent.withValues(alpha: 0.08),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      child: const Row(
+        children: [
+          Icon(
+            Icons.move_to_inbox_rounded,
+            size: 15,
+            color: ActDeckTheme.accent,
+          ),
+          SizedBox(width: 8),
+          Text(
+            'Thả để thêm vào cuối act này',
+            style: TextStyle(
+              color: ActDeckTheme.accent,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyAct extends StatelessWidget {
-  const _EmptyAct({required this.enabled, required this.onAdd});
+  const _EmptyAct({
+    required this.enabled,
+    required this.onAdd,
+    this.highlighted = false,
+  });
 
   final bool enabled;
   final VoidCallback onAdd;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -265,15 +411,25 @@ class _EmptyAct extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(
           children: [
-            const Icon(
-              Icons.playlist_add_rounded,
+            Icon(
+              highlighted
+                  ? Icons.move_to_inbox_rounded
+                  : Icons.playlist_add_rounded,
               size: 17,
-              color: ActDeckTheme.muted,
+              color: highlighted ? ActDeckTheme.accent : ActDeckTheme.muted,
             ),
             const SizedBox(width: 9),
             Text(
-              enabled ? 'Thêm media để tạo cue đầu tiên' : 'Chưa có cue',
-              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 11.5),
+              enabled
+                  ? (highlighted
+                        ? 'Thả để thêm cue vào act này'
+                        : 'Kéo thả media vào đây hoặc bấm để thêm cue')
+                  : 'Chưa có cue',
+              style: TextStyle(
+                color: highlighted ? ActDeckTheme.accent : ActDeckTheme.muted,
+                fontSize: 11.5,
+                fontWeight: highlighted ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ],
         ),
@@ -602,23 +758,102 @@ class _KeyCap extends StatelessWidget {
 }
 
 class _CueHint extends StatelessWidget {
-  const _CueHint();
+  const _CueHint({this.dragging = false});
+
+  final bool dragging;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 4),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          Icon(Icons.keyboard_rounded, size: 13, color: ActDeckTheme.muted),
-          SizedBox(width: 6),
+          Icon(
+            dragging ? Icons.move_to_inbox_rounded : Icons.keyboard_rounded,
+            size: 13,
+            color: dragging ? ActDeckTheme.accent : ActDeckTheme.muted,
+          ),
+          const SizedBox(width: 6),
           Expanded(
             child: Text(
-              'Space = GO · ← → = chọn cue · Esc = PANIC · F1–F8 = pad · Ctrl+S = lưu',
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 10),
+              dragging
+                  ? 'Thả file media (hoặc cả thư mục) để thêm cue vào act đang trỏ tới'
+                  : 'Kéo thả file vào đây để thêm cue · Space = GO · '
+                        '← → = chọn cue · Esc = PANIC · F1–F8 = pad · '
+                        'F9 = kiểm tra · Ctrl+S = lưu',
+              style: TextStyle(
+                color: dragging ? ActDeckTheme.accent : ActDeckTheme.muted,
+                fontSize: 10,
+                fontWeight: dragging ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DropOverlay extends StatelessWidget {
+  const _DropOverlay({required this.actName, required this.anyAct});
+
+  final String? actName;
+  final bool anyAct;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = actName == null
+        ? (anyAct ? 'act cuối cùng' : 'một act mới')
+        : '“$actName”';
+    return Container(
+      margin: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: ActDeckTheme.background.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: ActDeckTheme.accent.withValues(alpha: 0.8),
+          width: 1.6,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        decoration: BoxDecoration(
+          color: ActDeckTheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ActDeckTheme.border),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 24,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.move_to_inbox_rounded,
+              color: ActDeckTheme.accent,
+              size: 26,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Thả để thêm cue vào $target',
+              style: const TextStyle(
+                color: ActDeckTheme.text,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 3),
+            const Text(
+              'Audio, video, ảnh, chữ · thư mục sẽ được quét media bên trong',
+              style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+            ),
+          ],
+        ),
       ),
     );
   }

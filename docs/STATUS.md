@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật: cuối Phase 1 (MVP) + soạn show cơ bản trong app.
+Cập nhật: cuối Phase 1 (MVP) + soạn show, kéo thả media và preflight trong app.
 
 ## Đã xong
 
@@ -40,11 +40,14 @@ Cập nhật: cuối Phase 1 (MVP) + soạn show cơ bản trong app.
       ghi chú, nội dung chữ, phím tắt F1–F8; xóa cue có xác nhận
 - [x] Mọi thay đổi đi qua engine rồi autosave; con trỏ và cue đang chạy được giữ
       đúng khi thêm/xóa cue hoặc act
+- [x] Kéo thả media từ ngoài vào cue list: thả vào act nào thì cue vào act đó,
+      thả cả thư mục thì quét audio/video/ảnh/chữ bên trong, có overlay báo đích
+- [x] Preflight (F9): thiếu file media, thiết bị âm thanh, phím tắt trùng,
+      cue chữ trống, màn hình output chưa chọn/không còn kết nối
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Kéo thả media từ ngoài vào cue list (hiện thêm qua hộp chọn file)
-- [ ] Preflight trước show (thiếu file, thiết bị/màn hình) + wizard tạo show nhanh
+- [ ] Wizard tạo show nhanh từ một thư mục media
 - [ ] Đóng gói cài đặt Windows/macOS + CI release
 - [ ] Lời bài hát/lower-third, Group/Wait cue, crossfade, ducking (Phase 2)
 
@@ -56,8 +59,10 @@ Cập nhật: cuối Phase 1 (MVP) + soạn show cơ bản trong app.
   chưa có service worker nên cần mạng Wi-Fi khi dùng.
 - Trang remote là web (không phải app store); phù hợp MVP, app mobile native
   để Phase 3.
-- Chưa có kéo-thả media; thêm file qua hộp chọn. Chưa sửa trigger/auto-follow
-  hay gán deck pad trong UI (dùng file show hoặc code).
+- Chưa sửa trigger/auto-follow hay gán deck pad trong UI (dùng file show hoặc code).
+- Kéo thả chỉ nhận khi đang ở tab Cue list (tab Deck chưa nhận file).
+- Preflight kiểm tra file/thiết bị/danh sách màn hình, chưa phát thử tiếng hoặc
+  đo độ trễ thực tế trên máy.
 - Đổi tên show chỉ đổi tên hiển thị, không đổi tên thư mục package.
 
 ## Quyết định kỹ thuật đã chốt

@@ -17,8 +17,9 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 ## Tính năng đã có
 
 - Show → Act → Cue, cue list chạy bằng GO / Next / Prev
-- Tạo show mới, thêm/đổi tên/xóa act, thêm media bằng hộp chọn file
-  (tự nhận audio/video/ảnh/chữ và copy vào package)
+- Tạo show mới, thêm/đổi tên/xóa act, thêm media bằng hộp chọn file hoặc
+  **kéo thả từ ngoài vào cue list** (thả vào act nào thì thêm vào act đó; thả cả
+  thư mục sẽ quét media bên trong), tự nhận audio/video/ảnh/chữ và copy vào package
 - Inspector sửa tên, âm lượng, fade, trim, lặp, ghi chú, phím tắt; xóa cue
 - Cue engine state machine: `Idle → Ready → Playing → Done`
 - Auto-continue & auto-follow (có delay), PANIC dừng tất cả
@@ -27,6 +28,8 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - Waveform, thumbnail video, autosave và tự mở lại show sau crash
 - **Remote điện thoại** qua Wi-Fi: quét QR là bấm được GO/Next/Prev/PANIC,
   xem và chọn cue — không cần cài app, có WebSocket đẩy trạng thái
+- **Preflight** (F9): kiểm tra thiếu file media, thiết bị âm thanh, phím tắt
+  trùng, cue chữ trống và màn hình output trước khi chạy show
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
 - Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
 - Rust unit/integration test cho engine, storage, audio fade, media, remote

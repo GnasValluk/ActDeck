@@ -1,0 +1,523 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+
+import '../rust/api.dart' as rust;
+import '../state/engine_controller.dart';
+import '../theme.dart';
+import 'format.dart';
+
+/// Severity of one preflight finding.
+enum PreflightLevel { error, warning }
+
+class PreflightItem {
+  const PreflightItem({
+    required this.level,
+    required this.title,
+    required this.detail,
+  });
+
+  final PreflightLevel level;
+  final String title;
+  final String detail;
+}
+
+/// Everything the operator should know before the first GO.
+class PreflightReport {
+  const PreflightReport({
+    required this.items,
+    required this.actCount,
+    required this.cueCount,
+    required this.audioCueCount,
+    required this.visualCueCount,
+    required this.totalDurationSecs,
+  });
+
+  final List<PreflightItem> items;
+  final int actCount;
+  final int cueCount;
+  final int audioCueCount;
+  final int visualCueCount;
+  final double totalDurationSecs;
+
+  Iterable<PreflightItem> get errors =>
+      items.where((item) => item.level == PreflightLevel.error);
+
+  Iterable<PreflightItem> get warnings =>
+      items.where((item) => item.level == PreflightLevel.warning);
+
+  bool get hasErrors => errors.isNotEmpty;
+
+  /// No blocking errors: the show may still have warnings worth a look.
+  bool get ready => !hasErrors;
+}
+
+/// Build a deterministic preflight report from a snapshot.
+///
+/// [fileExists] and [displayIds] are injectable so the checks can run in tests
+/// without touching the real file system or monitors. When [displayIds] is
+/// `null`, monitor checks are skipped.
+PreflightReport buildPreflight(
+  rust.SnapshotView snapshot, {
+  bool Function(String path)? fileExists,
+  Set<String>? displayIds,
+}) {
+  final exists = fileExists ?? (path) => File(path).existsSync();
+  final items = <PreflightItem>[];
+
+  var audioCues = 0;
+  var visualCues = 0;
+  var duration = 0.0;
+  var cueCount = 0;
+  final hotkeys = <String, List<String>>{};
+  final silentAudio = <String>[];
+
+  for (final act in snapshot.acts) {
+    for (final cue in act.cues) {
+      cueCount++;
+      if (cue.kind == 'audio') audioCues++;
+      if (_isVisual(cue.kind)) visualCues++;
+      if (cue.durationSecs > 0 &&
+          (cue.kind == 'audio' || _isVisual(cue.kind))) {
+        duration += cue.durationSecs;
+      }
+
+      final hotkey = cue.hotkey?.trim().toUpperCase();
+      if (hotkey != null && hotkey.isNotEmpty) {
+        hotkeys.putIfAbsent(hotkey, () => []).add(cue.name);
+      }
+
+      if (cue.kind == 'audio' || cue.kind == 'video' || cue.kind == 'image') {
+        final path = cue.mediaPath;
+        if (path == null || path.isEmpty) {
+          items.add(
+            PreflightItem(
+              level: PreflightLevel.error,
+              title: 'Cue thiếu media: ${cue.name}',
+              detail: '${cue.kindLabel} · mở Inspector để thêm file',
+            ),
+          );
+        } else if (!exists(path)) {
+          items.add(
+            PreflightItem(
+              level: PreflightLevel.error,
+              title: 'Thiếu file: ${cue.name}',
+              detail: cue.media ?? path,
+            ),
+          );
+        }
+      }
+
+      if ((cue.kind == 'audio' || cue.kind == 'video') &&
+          cue.durationSecs <= 0) {
+        items.add(
+          PreflightItem(
+            level: PreflightLevel.warning,
+            title: 'Chưa biết thời lượng: ${cue.name}',
+            detail: 'Cue sẽ không tự dừng đúng lúc; thử mở lại file',
+          ),
+        );
+      }
+
+      if (cue.kind == 'text' && (cue.text ?? '').trim().isEmpty) {
+        items.add(
+          PreflightItem(
+            level: PreflightLevel.warning,
+            title: 'Cue chữ đang trống: ${cue.name}',
+            detail: 'Sẽ chiếu màn hình trống khi chạy cue này',
+          ),
+        );
+      }
+
+      if (cue.kind == 'audio' && !snapshot.audioAvailable) {
+        silentAudio.add(cue.name);
+      }
+    }
+  }
+
+  if (cueCount == 0) {
+    items.insert(
+      0,
+      const PreflightItem(
+        level: PreflightLevel.warning,
+        title: 'Show chưa có cue nào',
+        detail: 'Kéo media vào cue list hoặc thêm act mới trước khi chạy',
+      ),
+    );
+  }
+
+  if (silentAudio.isNotEmpty) {
+    items.insert(
+      0,
+      PreflightItem(
+        level: PreflightLevel.error,
+        title: 'Không có thiết bị âm thanh',
+        detail:
+            '${silentAudio.length} cue audio sẽ không phát được'
+            '${snapshot.audioError == null ? '' : ' · ${snapshot.audioError}'}',
+      ),
+    );
+  }
+
+  hotkeys.forEach((hotkey, names) {
+    if (names.length < 2) return;
+    items.add(
+      PreflightItem(
+        level: PreflightLevel.warning,
+        title: 'Phím tắt $hotkey bị trùng',
+        detail: names.join(' · '),
+      ),
+    );
+  });
+
+  final screens = snapshot.outputs.screens;
+  if (visualCues > 0 && screens.isEmpty) {
+    items.add(
+      const PreflightItem(
+        level: PreflightLevel.warning,
+        title: 'Chưa chọn màn hình output',
+        detail: 'Hình/video/chữ sẽ không hiện ra projector cho tới khi chọn',
+      ),
+    );
+  }
+
+  if (displayIds != null && screens.isNotEmpty) {
+    final saved = screens.first.displayId;
+    if (saved != null && saved.isNotEmpty && !displayIds.contains(saved)) {
+      items.add(
+        PreflightItem(
+          level: PreflightLevel.warning,
+          title: 'Màn hình output đã lưu không còn kết nối',
+          detail: 'Cắm lại màn hình hoặc chọn màn hình khác trên thanh công cụ',
+        ),
+      );
+    }
+  }
+
+  return PreflightReport(
+    items: items,
+    actCount: snapshot.acts.length,
+    cueCount: cueCount,
+    audioCueCount: audioCues,
+    visualCueCount: visualCues,
+    totalDurationSecs: duration,
+  );
+}
+
+bool _isVisual(String kind) =>
+    kind == 'video' || kind == 'image' || kind == 'text';
+
+/// Open the preflight dialog and check files, audio and monitors right away.
+Future<void> showPreflightDialog(
+  BuildContext context,
+  EngineController controller,
+) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _PreflightDialog(controller: controller),
+  );
+}
+
+class _PreflightDialog extends StatefulWidget {
+  const _PreflightDialog({required this.controller});
+
+  final EngineController controller;
+
+  @override
+  State<_PreflightDialog> createState() => _PreflightDialogState();
+}
+
+class _PreflightDialogState extends State<_PreflightDialog> {
+  PreflightReport? _report;
+  Set<String>? _displayIds;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  Future<void> _run() async {
+    setState(() => _loading = true);
+    Set<String>? displayIds;
+    try {
+      final displays = await screenRetriever.getAllDisplays();
+      displayIds = {for (final display in displays) display.id};
+    } on Object catch (error) {
+      debugPrint('ActDeck: preflight không lấy được màn hình: $error');
+    }
+    if (!mounted) return;
+    final snapshot = widget.controller.snapshot;
+    setState(() {
+      _displayIds = displayIds;
+      _report = snapshot == null
+          ? null
+          : buildPreflight(snapshot, displayIds: displayIds);
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _report;
+    return AlertDialog(
+      backgroundColor: ActDeckTheme.surface,
+      title: Row(
+        children: [
+          const Icon(
+            Icons.fact_check_outlined,
+            color: ActDeckTheme.accent,
+            size: 21,
+          ),
+          const SizedBox(width: 10),
+          const Text('Kiểm tra trước show'),
+          const Spacer(),
+          if (!_loading && report != null) _StatusChip(report: report),
+        ],
+      ),
+      content: SizedBox(
+        width: 560,
+        child: _loading
+            ? const SizedBox(
+                height: 120,
+                child: Center(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: ActDeckTheme.accent,
+                  ),
+                ),
+              )
+            : report == null
+            ? const Text(
+                'Chưa có show để kiểm tra.',
+                style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SummaryCard(report: report),
+                      if (report.items.isEmpty)
+                        const _AllClear()
+                      else
+                        for (final item in report.items) _ItemTile(item: item),
+                      if (_displayIds == null) ...[
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Không đọc được danh sách màn hình; bỏ qua kiểm tra '
+                          'monitor.',
+                          style: TextStyle(
+                            color: ActDeckTheme.muted,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: _loading ? null : _run,
+          icon: const Icon(Icons.refresh_rounded, size: 16),
+          label: const Text('Kiểm tra lại'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Đóng'),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.report});
+
+  final PreflightReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final errors = report.errors.length;
+    final warnings = report.warnings.length;
+    final color = errors > 0
+        ? ActDeckTheme.red
+        : (warnings > 0 ? ActDeckTheme.yellow : ActDeckTheme.green);
+    final label = errors > 0
+        ? '$errors lỗi · $warnings cảnh báo'
+        : (warnings > 0 ? '$warnings cảnh báo' : 'SẴN SÀNG');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.report});
+
+  final PreflightReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: ActDeckTheme.panel,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ActDeckTheme.border),
+      ),
+      child: Row(
+        children: [
+          _Metric(value: '${report.actCount}', label: 'act'),
+          _Metric(value: '${report.cueCount}', label: 'cue'),
+          _Metric(value: '${report.audioCueCount}', label: 'audio'),
+          _Metric(value: '${report.visualCueCount}', label: 'hình'),
+          _Metric(
+            value: formatDuration(report.totalDurationSecs),
+            label: 'thời lượng',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              color: ActDeckTheme.text,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(color: ActDeckTheme.muted, fontSize: 9.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AllClear extends StatelessWidget {
+  const _AllClear();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      decoration: BoxDecoration(
+        color: ActDeckTheme.green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ActDeckTheme.green.withValues(alpha: 0.35)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.verified_rounded, color: ActDeckTheme.green, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Không phát hiện vấn đề. Sẵn sàng chạy show.',
+              style: TextStyle(
+                color: ActDeckTheme.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemTile extends StatelessWidget {
+  const _ItemTile({required this.item});
+
+  final PreflightItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final isError = item.level == PreflightLevel.error;
+    final color = isError ? ActDeckTheme.red : ActDeckTheme.yellow;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isError ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
+            color: color,
+            size: 17,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(
+                    color: ActDeckTheme.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (item.detail.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    item.detail,
+                    style: const TextStyle(
+                      color: ActDeckTheme.muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

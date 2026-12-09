@@ -9,6 +9,7 @@ import 'cue_list_panel.dart';
 import 'deck_panel.dart';
 import 'inspector_panel.dart';
 import 'library_panel.dart';
+import 'preflight.dart';
 import 'preview_panel.dart';
 import 'remote_panel.dart';
 import 'top_bar.dart';
@@ -223,6 +224,17 @@ class _HomePageState extends State<HomePage> {
                   onTap: () => setState(() => _tab = 1),
                 ),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Kiểm tra trước show (F9)',
+                  onPressed: () => showPreflightDialog(context, _controller),
+                  icon: const Icon(Icons.fact_check_outlined, size: 17),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 30,
+                    minHeight: 30,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Text(
                   '$cueCount cue · ${snapshot?.acts.length ?? 0} act',
                   style: const TextStyle(
@@ -250,6 +262,8 @@ class _HomePageState extends State<HomePage> {
       const SingleActivator(LogicalKeyboardKey.arrowRight): _controller.next,
       const SingleActivator(LogicalKeyboardKey.arrowLeft): _controller.previous,
       const SingleActivator(LogicalKeyboardKey.escape): _controller.panic,
+      const SingleActivator(LogicalKeyboardKey.f9): () =>
+          showPreflightDialog(context, _controller),
       const SingleActivator(LogicalKeyboardKey.keyS, control: true):
           _controller.save,
       const SingleActivator(
