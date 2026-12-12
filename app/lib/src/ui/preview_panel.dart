@@ -190,7 +190,7 @@ class _Standby extends StatelessWidget {
           if (cue != null) ...[
             const SizedBox(height: 4),
             Text(
-              tr('Tiếp theo: {name}', 'Next: {name}',  {'name': cue.name}),
+              tr('Tiếp theo: {name}', 'Next: {name}', {'name': cue.name}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: ActDeckTheme.faint, fontSize: 9.5),
@@ -681,11 +681,9 @@ class _CueProgress extends StatelessWidget {
                 ),
               ),
               Text(
-                tr(
-                  '{time} còn lại',
-                  '{time} left',
-                   {'time': formatDuration(cue.remainingSecs)},
-                ),
+                tr('{time} còn lại', '{time} left', {
+                  'time': formatDuration(cue.remainingSecs),
+                }),
                 style: const TextStyle(
                   color: ActDeckTheme.muted,
                   fontSize: 8.5,

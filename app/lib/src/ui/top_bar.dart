@@ -139,11 +139,7 @@ class TopBar extends StatelessWidget {
       SnackBar(
         content: Text(
           ok
-              ? tr(
-                  'Đã lưu show: {path}',
-                  'Show saved: {path}',
-                   {'path': path},
-                )
+              ? tr('Đã lưu show: {path}', 'Show saved: {path}', {'path': path})
               : (controller.error ?? tr('Lưu thất bại', 'Save failed')),
         ),
         backgroundColor: ok
@@ -171,11 +167,9 @@ class TopBar extends StatelessWidget {
           path == null
               ? (controller.error ??
                     tr('Xuất PDF thất bại', 'PDF export failed'))
-              : tr(
-                  'Đã xuất run-sheet: {path}',
-                  'Run-sheet exported: {path}',
-                   {'path': path},
-                ),
+              : tr('Đã xuất run-sheet: {path}', 'Run-sheet exported: {path}', {
+                  'path': path,
+                }),
         ),
         backgroundColor: path == null
             ? ActDeckTheme.errorSurface
@@ -238,11 +232,9 @@ class TopBar extends StatelessWidget {
       SnackBar(
         content: Text(
           ok
-              ? tr(
-                  'Đã mở show: {name}',
-                  'Show opened: {name}',
-                   {'name': controller.snapshot?.showName ?? path},
-                )
+              ? tr('Đã mở show: {name}', 'Show opened: {name}', {
+                  'name': controller.snapshot?.showName ?? path,
+                })
               : (controller.error ?? tr('Mở show thất bại', 'Open failed')),
         ),
         backgroundColor: ok
@@ -260,7 +252,7 @@ class TopBar extends StatelessWidget {
         ? tr(
             'Audio: {device} · buffer {buffer} ms · GO {go} ms',
             'Audio: {device} · buffer {buffer} ms · GO {go} ms',
-             {
+            {
               'device': audio.audioDevice,
               'buffer': audio.audioBufferMs.toStringAsFixed(0),
               'go': audio.audioStartMs.toStringAsFixed(1),
@@ -269,9 +261,7 @@ class TopBar extends StatelessWidget {
         : tr(
             'Audio: không có thiết bị ({error})',
             'Audio: no device ({error})',
-             {
-              'error': audio.audioError ?? tr('không rõ lỗi', 'unknown error'),
-            },
+            {'error': audio.audioError ?? tr('không rõ lỗi', 'unknown error')},
           );
     showDialog<void>(
       context: context,
@@ -815,7 +805,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         ? tr('Màn hình…', 'Displays…')
         : (current == null
               ? tr('Màn hình', 'Display')
-              : tr('MH {n}', 'DSP {n}',  {'n': index + 1}));
+              : tr('MH {n}', 'DSP {n}', {'n': index + 1}));
 
     return PopupMenuButton<int>(
       tooltip: current == null
@@ -846,7 +836,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tr('Màn hình {n}', 'Display {n}',  {'n': i + 1}),
+                        tr('Màn hình {n}', 'Display {n}', {'n': i + 1}),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

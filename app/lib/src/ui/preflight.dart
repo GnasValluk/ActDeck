@@ -98,12 +98,12 @@ PreflightReport buildPreflight(
               title: tr(
                 'Cue thiếu media: {name}',
                 'Cue is missing media: {name}',
-                 {'name': cue.name},
+                {'name': cue.name},
               ),
               detail: tr(
                 '{kind} · mở Inspector để thêm file',
                 '{kind} · open the Inspector to add a file',
-                 {'kind': cue.kindLabel},
+                {'kind': cue.kindLabel},
               ),
             ),
           );
@@ -111,11 +111,9 @@ PreflightReport buildPreflight(
           items.add(
             PreflightItem(
               level: PreflightLevel.error,
-              title: tr(
-                'Thiếu file: {name}',
-                'Missing file: {name}',
-                 {'name': cue.name},
-              ),
+              title: tr('Thiếu file: {name}', 'Missing file: {name}', {
+                'name': cue.name,
+              }),
               detail: cue.media ?? path,
             ),
           );
@@ -130,7 +128,7 @@ PreflightReport buildPreflight(
             title: tr(
               'Chưa biết thời lượng: {name}',
               'Unknown duration: {name}',
-               {'name': cue.name},
+              {'name': cue.name},
             ),
             detail: tr(
               'Cue sẽ không tự dừng đúng lúc; thử mở lại file',
@@ -147,7 +145,7 @@ PreflightReport buildPreflight(
             title: tr(
               'Cue chữ đang trống: {name}',
               'Text cue is empty: {name}',
-               {'name': cue.name},
+              {'name': cue.name},
             ),
             detail: tr(
               'Sẽ chiếu màn hình trống khi chạy cue này',
@@ -195,11 +193,9 @@ PreflightReport buildPreflight(
     items.add(
       PreflightItem(
         level: PreflightLevel.warning,
-        title: tr(
-          'Phím tắt {key} bị trùng',
-          'Hotkey {key} is duplicated',
-           {'key': hotkey},
-        ),
+        title: tr('Phím tắt {key} bị trùng', 'Hotkey {key} is duplicated', {
+          'key': hotkey,
+        }),
         detail: names.join(' · '),
       ),
     );
@@ -549,14 +545,12 @@ class _StatusChip extends StatelessWidget {
         ? tr(
             '{errors} lỗi · {warnings} cảnh báo',
             '{errors} errors · {warnings} warnings',
-             {'errors': errors, 'warnings': warnings},
+            {'errors': errors, 'warnings': warnings},
           )
         : (warnings > 0
-              ? tr(
-                  '{warnings} cảnh báo',
-                  '{warnings} warnings',
-                   {'warnings': warnings},
-                )
+              ? tr('{warnings} cảnh báo', '{warnings} warnings', {
+                  'warnings': warnings,
+                })
               : tr('SẴN SÀNG', 'READY'));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),

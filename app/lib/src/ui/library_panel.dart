@@ -266,7 +266,7 @@ class _ProjectCard extends StatelessWidget {
                 : tr(
                     '{n} màn hình · display {id}',
                     '{n} displays · display {id}',
-                     {
+                    {
                       'n': outputs.screens.length,
                       'id': outputs.screens.first.display,
                     },

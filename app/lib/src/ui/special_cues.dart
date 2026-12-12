@@ -281,11 +281,7 @@ class _GroupCueDialogState extends State<_GroupCueDialog> {
                   context,
                 ).pop((name: _name.text.trim(), ids: _selected)),
           child: Text(
-            tr(
-              'Thêm nhóm ({n})',
-              'Add group ({n})',
-               {'n': _selected.length},
-            ),
+            tr('Thêm nhóm ({n})', 'Add group ({n})', {'n': _selected.length}),
           ),
         ),
       ],

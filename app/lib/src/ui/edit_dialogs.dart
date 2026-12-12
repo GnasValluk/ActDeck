@@ -207,11 +207,9 @@ Future<bool> showNewShowDialog(
     SnackBar(
       content: Text(
         ok
-            ? tr(
-                'Đã tạo show: {name}',
-                'Show created: {name}',
-                 {'name': controller.snapshot?.showName ?? trimmedPath},
-              )
+            ? tr('Đã tạo show: {name}', 'Show created: {name}', {
+                'name': controller.snapshot?.showName ?? trimmedPath,
+              })
             : (controller.error ??
                   tr('Không tạo được show', 'Could not create the show')),
       ),

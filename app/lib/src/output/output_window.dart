@@ -134,11 +134,9 @@ class _OutputScreenState extends State<OutputScreen> {
           return null;
         default:
           throw MissingPluginException(
-            tr(
-              'Không hỗ trợ {method}',
-              'Unsupported {method}',
-               {'method': call.method},
-            ),
+            tr('Không hỗ trợ {method}', 'Unsupported {method}', {
+              'method': call.method,
+            }),
           );
       }
     });
@@ -161,11 +159,9 @@ class _OutputScreenState extends State<OutputScreen> {
           return null;
         default:
           throw MissingPluginException(
-            tr(
-              'Không hỗ trợ {method}',
-              'Unsupported {method}',
-               {'method': call.method},
-            ),
+            tr('Không hỗ trợ {method}', 'Unsupported {method}', {
+              'method': call.method,
+            }),
           );
       }
     });

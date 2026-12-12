@@ -241,7 +241,7 @@ class _CueInspectorState extends State<_CueInspector> {
       message: tr(
         'Xóa "{name}" khỏi show. Media trong thư mục show vẫn được giữ lại.',
         'Remove "{name}" from the show. Media in the show folder is kept.',
-         {'name': widget.cue.name},
+        {'name': widget.cue.name},
       ),
     );
     if (!confirmed) return;

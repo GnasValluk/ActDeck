@@ -149,11 +149,9 @@ class _CueListPanelState extends State<CueListPanel> {
       context,
       title: tr('Thêm act', 'Add act'),
       label: tr('Tên tiết mục', 'Act name'),
-      initial: tr(
-        'Tiết mục {n}',
-        'Act {n}',
-         {'n': (controller.snapshot?.acts.length ?? 0) + 1},
-      ),
+      initial: tr('Tiết mục {n}', 'Act {n}', {
+        'n': (controller.snapshot?.acts.length ?? 0) + 1,
+      }),
     );
     if (name == null || name.trim().isEmpty) return;
     await controller.addAct(name.trim());
@@ -229,11 +227,7 @@ class _ActSection extends StatelessWidget {
               if ((act.estimatedMinutes) > 0) ...[
                 const SizedBox(width: 8),
                 Text(
-                  tr(
-                    '~{n} phút',
-                    '~{n} min',
-                     {'n': act.estimatedMinutes},
-                  ),
+                  tr('~{n} phút', '~{n} min', {'n': act.estimatedMinutes}),
                   style: const TextStyle(
                     color: ActDeckTheme.faint,
                     fontSize: 9.5,
@@ -329,7 +323,7 @@ class _ActSection extends StatelessWidget {
       message: tr(
         'Xóa "{name}" cùng toàn bộ {count} cue bên trong. Không thể hoàn tác.',
         'Delete "{name}" and all {count} cues inside it. This cannot be undone.',
-         {'name': act.name, 'count': act.cues.length},
+        {'name': act.name, 'count': act.cues.length},
       ),
     );
     if (!confirmed) return;
@@ -740,11 +734,9 @@ class _CueRowState extends State<_CueRow> {
                         if (isPlaying || isPaused)
                           StatusPill(
                             label: isPlaying
-                                ? tr(
-                                    'ĐANG CHẠY {time}',
-                                    'PLAYING {time}',
-                                     {'time': formatDuration(remaining)},
-                                  )
+                                ? tr('ĐANG CHẠY {time}', 'PLAYING {time}', {
+                                    'time': formatDuration(remaining),
+                                  })
                                 : tr('TẠM DỪNG', 'PAUSED'),
                             color: isPlaying ? color : ActDeckTheme.yellow,
                             pulse: isPlaying,
@@ -960,7 +952,7 @@ class _DropOverlay extends StatelessWidget {
               tr(
                 'Thả để thêm cue vào {target}',
                 'Drop to add cues to {target}',
-                 {'target': target},
+                {'target': target},
               ),
               style: const TextStyle(
                 color: ActDeckTheme.text,

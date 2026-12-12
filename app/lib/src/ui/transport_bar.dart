@@ -115,7 +115,7 @@ class _NowPlaying extends StatelessWidget {
     final subtitle = live
         ? playing!.name
         : (next != null
-              ? tr('Tiếp: {name}', 'Next: {name}',  {'name': next!.name})
+              ? tr('Tiếp: {name}', 'Next: {name}', {'name': next!.name})
               : tr('Hết danh sách', 'End of list'));
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,

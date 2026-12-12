@@ -68,7 +68,7 @@ class EngineController extends ChangeNotifier {
       _error = tr(
         'Không khởi động được Rust core: {error}',
         'Could not start the Rust core: {error}',
-         {'error': error},
+        {'error': error},
       );
     }
     if (_disposed) return;

@@ -25,7 +25,7 @@ class _DeckPanelState extends State<DeckPanel> {
       context,
       title: tr('Trang deck mới', 'New deck page'),
       label: tr('Tên trang', 'Page name'),
-      initial: tr('Trang {n}', 'Page {n}',  {'n': _pages.length + 1}),
+      initial: tr('Trang {n}', 'Page {n}', {'n': _pages.length + 1}),
     );
     if (name == null) return;
     await widget.controller.addDeckPage(name.trim());
@@ -54,7 +54,7 @@ class _DeckPanelState extends State<DeckPanel> {
       message: tr(
         'Xóa "{name}" cùng {count} pad trên trang này.',
         'Delete "{name}" and the {count} pads on this page.',
-         {'name': page.name, 'count': page.pads.length},
+        {'name': page.name, 'count': page.pads.length},
       ),
     );
     if (!confirmed) return;
@@ -191,7 +191,7 @@ class _DeckPanelState extends State<DeckPanel> {
                 ),
               ),
               Text(
-                tr('{n} pad', '{n} pads',  {'n': page.pads.length}),
+                tr('{n} pad', '{n} pads', {'n': page.pads.length}),
                 style: const TextStyle(color: ActDeckTheme.faint, fontSize: 10),
               ),
             ],
@@ -204,7 +204,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   title: tr(
                     'Trang "{name}" chưa có pad',
                     'Page "{name}" has no pads yet',
-                     {'name': page.name},
+                    {'name': page.name},
                   ),
                   message: tr(
                     'Gán cue vào pad để chạy bằng một cú bấm.',

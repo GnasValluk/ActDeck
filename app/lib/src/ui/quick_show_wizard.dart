@@ -42,12 +42,12 @@ Future<void> showQuickShowWizard(
         ? tr(
             'Đã dừng nhập sau {cues} cue trong {acts} act',
             'Import stopped after {cues} cues in {acts} acts',
-             {'cues': result.cues, 'acts': result.acts},
+            {'cues': result.cues, 'acts': result.acts},
           )
         : tr(
             'Đã tạo show với {cues} cue trong {acts} act',
             'Created a show with {cues} cues in {acts} acts',
-             {'cues': result.cues, 'acts': result.acts},
+            {'cues': result.cues, 'acts': result.acts},
           ),
   );
   if (result.failed > 0) {
@@ -138,7 +138,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
         _error = tr(
           'Không đọc được thư mục: {error}',
           'Could not read the folder: {error}',
-           {'error': error},
+          {'error': error},
         );
       });
       return;
@@ -370,10 +370,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                           : tr(
                               'Tìm thấy {files} file media · sẽ tạo {acts} act',
                               'Found {files} media files · will create {acts} acts',
-                               {
-                                'files': _files.length,
-                                'acts': groups.length,
-                              },
+                              {'files': _files.length, 'acts': groups.length},
                             ),
                       style: TextStyle(
                         color: _files.isEmpty
@@ -548,7 +545,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                         : tr(
                             'Đang nhập media {done}/{total}…',
                             'Importing media {done}/{total}…',
-                             {'done': _done, 'total': _total},
+                            {'done': _done, 'total': _total},
                           ),
                     style: const TextStyle(
                       color: ActDeckTheme.muted,
@@ -590,11 +587,9 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
             child: Text(
               _creating
                   ? tr('Đang tạo…', 'Creating…')
-                  : tr(
-                      'Tạo show ({n} cue)',
-                      'Create show ({n} cues)',
-                       {'n': _files.length},
-                    ),
+                  : tr('Tạo show ({n} cue)', 'Create show ({n} cues)', {
+                      'n': _files.length,
+                    }),
             ),
           ),
         ],

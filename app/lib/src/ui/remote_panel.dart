@@ -48,7 +48,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          tr('Đã copy {label}', 'Copied {label}',  {'label': label}),
+          tr('Đã copy {label}', 'Copied {label}', {'label': label}),
         ),
         backgroundColor: ActDeckTheme.successSurface,
         duration: const Duration(seconds: 2),

@@ -59,7 +59,7 @@ class OutputWindowManager extends ChangeNotifier {
       _error = tr(
         'Không mở được cửa sổ output: {error}',
         'Could not open the output window: {error}',
-         {'error': error},
+        {'error': error},
       );
       notifyListeners();
       return false;

@@ -274,10 +274,7 @@ class _HomePageState extends State<HomePage> {
                       tr(
                         '{cues} cue · {acts} act',
                         '{cues} cues · {acts} acts',
-                         {
-                          'cues': cueCount,
-                          'acts': snapshot?.acts.length ?? 0,
-                        },
+                        {'cues': cueCount, 'acts': snapshot?.acts.length ?? 0},
                       ),
                       style: const TextStyle(
                         color: ActDeckTheme.faint,
