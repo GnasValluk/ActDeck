@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "actdeck-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rodio",
  "thiserror 2.0.21",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "actdeck-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "actdeck-audio",
  "actdeck-core",
@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "actdeck-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -29,14 +29,14 @@ dependencies = [
 
 [[package]]
 name = "actdeck-io"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "actdeck-media"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "symphonia",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "actdeck-remote"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "actdeck-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "actdeck-core",
  "serde_json",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "actdeck_ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "actdeck-audio",
  "actdeck-core",

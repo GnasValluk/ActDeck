@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -24,10 +25,10 @@ class LibraryPanel extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 16, 8, 10),
             child: Row(
               children: [
-                const SectionLabel('THƯ VIỆN MEDIA'),
+                SectionLabel(tr('THƯ VIỆN MEDIA', 'MEDIA LIBRARY')),
                 const Spacer(),
                 IconButton(
-                  tooltip: 'Thêm media vào show',
+                  tooltip: tr('Thêm media vào show', 'Add media to the show'),
                   onPressed: () => addMediaToAct(context, controller),
                   icon: const Icon(Icons.add_rounded, size: 17),
                   padding: EdgeInsets.zero,
@@ -208,20 +209,23 @@ class _EmptyLibrary extends StatelessWidget {
   Widget build(BuildContext context) {
     return EmptyState(
       icon: Icons.folder_copy_outlined,
-      title: 'Chưa có media',
-      message: 'Thêm file hoặc tạo nhanh từ một thư mục.',
+      title: tr('Chưa có media', 'No media yet'),
+      message: tr(
+        'Thêm file hoặc tạo nhanh từ một thư mục.',
+        'Add files or build a show from a folder.',
+      ),
       action: Column(
         children: [
           OutlinedButton.icon(
             onPressed: () => addMediaToAct(context, controller),
             icon: const Icon(Icons.add_rounded, size: 15),
-            label: const Text('Thêm file'),
+            label: Text(tr('Thêm file', 'Add files')),
           ),
           const SizedBox(height: 4),
           TextButton.icon(
             onPressed: () => showQuickShowWizard(context, controller),
             icon: const Icon(Icons.auto_awesome_motion_rounded, size: 15),
-            label: const Text('Tạo nhanh từ thư mục'),
+            label: Text(tr('Tạo nhanh từ thư mục', 'Quick show from a folder')),
           ),
         ],
       ),
@@ -248,7 +252,7 @@ class _ProjectCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionLabel('OUTPUT'),
+          SectionLabel(tr('OUTPUT', 'OUTPUT')),
           const SizedBox(height: 9),
           _OutputRow(
             icon: Icons.speaker_rounded,
@@ -258,8 +262,15 @@ class _ProjectCard extends StatelessWidget {
           _OutputRow(
             icon: Icons.tv_rounded,
             label: outputs == null || outputs.screens.isEmpty
-                ? 'Chưa chọn màn hình'
-                : '${outputs.screens.length} màn hình · display ${outputs.screens.first.display}',
+                ? tr('Chưa chọn màn hình', 'No display selected')
+                : tr(
+                    '{n} màn hình · display {id}',
+                    '{n} displays · display {id}',
+                     {
+                      'n': outputs.screens.length,
+                      'id': outputs.screens.first.display,
+                    },
+                  ),
           ),
         ],
       ),

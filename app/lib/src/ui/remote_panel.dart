@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -46,7 +47,9 @@ class _RemoteDialogState extends State<RemoteDialog> {
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Đã copy $label'),
+        content: Text(
+          tr('Đã copy {label}', 'Copied {label}',  {'label': label}),
+        ),
         backgroundColor: ActDeckTheme.successSurface,
         duration: const Duration(seconds: 2),
       ),
@@ -70,10 +73,10 @@ class _RemoteDialogState extends State<RemoteDialog> {
                 color: ActDeckTheme.accent,
               ),
               const SizedBox(width: 10),
-              const Text('Remote điện thoại'),
+              Text(tr('Remote điện thoại', 'Phone remote')),
               const Spacer(),
               if (active)
-                const _Chip(label: 'ĐANG BẬT', color: ActDeckTheme.green),
+                _Chip(label: tr('ĐANG BẬT', 'ON'), color: ActDeckTheme.green),
             ],
           ),
           content: SizedBox(
@@ -99,7 +102,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Đóng'),
+              child: Text(tr('Đóng', 'Close')),
             ),
             if (!active)
               FilledButton.icon(
@@ -111,7 +114,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.wifi_rounded, size: 17),
-                label: const Text('Bật remote'),
+                label: Text(tr('Bật remote', 'Turn remote on')),
                 style: FilledButton.styleFrom(
                   backgroundColor: ActDeckTheme.accent,
                   foregroundColor: ActDeckTheme.onAccent,
@@ -121,7 +124,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _toggle(false),
                 icon: const Icon(Icons.power_settings_new_rounded, size: 17),
-                label: const Text('Tắt remote'),
+                label: Text(tr('Tắt remote', 'Turn remote off')),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: ActDeckTheme.red,
                   side: BorderSide(
@@ -136,39 +139,55 @@ class _RemoteDialogState extends State<RemoteDialog> {
   }
 
   Widget _intro(BuildContext context) {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Điện thoại kết nối cùng Wi-Fi có thể bấm GO, Next, Prev và PANIC, '
-          'xem cue đang chạy và chọn cue — không cần cài app.',
-          style: TextStyle(
+          tr(
+            'Điện thoại kết nối cùng Wi-Fi có thể bấm GO, Next, Prev và PANIC, '
+                'xem cue đang chạy và chọn cue — không cần cài app.',
+            'A phone on the same Wi-Fi can press GO, Next, Prev and PANIC, see '
+                'the running cue and pick cues — no app required.',
+          ),
+          style: const TextStyle(
             color: ActDeckTheme.muted,
             fontSize: 12.5,
             height: 1.55,
           ),
         ),
-        SizedBox(height: 16),
+        const SizedBox(height: 16),
         _Bullet(
           icon: Icons.qr_code_2_rounded,
-          text: 'Bật remote rồi quét mã QR bằng camera điện thoại.',
+          text: tr(
+            'Bật remote rồi quét mã QR bằng camera điện thoại.',
+            'Turn the remote on, then scan the QR code with the phone camera.',
+          ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         _Bullet(
           icon: Icons.lan_rounded,
-          text: 'Chỉ mở trong mạng LAN, có mã kết nối riêng mỗi lần bật.',
+          text: tr(
+            'Chỉ mở trong mạng LAN, có mã kết nối riêng mỗi lần bật.',
+            'Runs on the local network only, with a fresh pairing code each time.',
+          ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         _Bullet(
           icon: Icons.lock_outline_rounded,
-          text:
-              'Kết nối HTTP không mã hóa: chỉ dùng Wi-Fi tin cậy, đừng mở cổng '
-              'này ra Internet.',
+          text: tr(
+            'Kết nối HTTP không mã hóa: chỉ dùng Wi-Fi tin cậy, đừng mở cổng '
+                'này ra Internet.',
+            'The connection is unencrypted HTTP: use trusted Wi-Fi only and never '
+                'expose this port to the Internet.',
+          ),
         ),
-        SizedBox(height: 8),
+        const SizedBox(height: 8),
         _Bullet(
           icon: Icons.power_settings_new_rounded,
-          text: 'Tắt remote khi không dùng để đóng cổng mạng.',
+          text: tr(
+            'Tắt remote khi không dùng để đóng cổng mạng.',
+            'Turn the remote off when unused to close the network port.',
+          ),
         ),
       ],
     );
@@ -210,18 +229,25 @@ class _RemoteDialogState extends State<RemoteDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Quét bằng camera điện thoại',
-                    style: TextStyle(
+                  Text(
+                    tr(
+                      'Quét bằng camera điện thoại',
+                      'Scan with the phone camera',
+                    ),
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Hoặc mở link bên dưới trên trình duyệt của điện thoại. '
-                    'Máy tính và điện thoại phải chung một mạng Wi-Fi.',
-                    style: TextStyle(
+                  Text(
+                    tr(
+                      'Hoặc mở link bên dưới trên trình duyệt của điện thoại. '
+                          'Máy tính và điện thoại phải chung một mạng Wi-Fi.',
+                      'Or open the link below in the phone browser. The computer '
+                          'and phone must be on the same Wi-Fi network.',
+                    ),
+                    style: const TextStyle(
                       color: ActDeckTheme.muted,
                       fontSize: 11.5,
                       height: 1.5,
@@ -231,13 +257,14 @@ class _RemoteDialogState extends State<RemoteDialog> {
                   _ValueRow(
                     label: 'URL',
                     value: url,
-                    onCopy: () => _copy('link', url),
+                    onCopy: () => _copy(tr('link', 'link'), url),
                   ),
                   const SizedBox(height: 8),
                   _ValueRow(
-                    label: 'Mã',
+                    label: tr('Mã', 'Code'),
                     value: token,
-                    onCopy: () => _copy('mã kết nối', token),
+                    onCopy: () =>
+                        _copy(tr('mã kết nối', 'pairing code'), token),
                     monospace: true,
                   ),
                 ],
@@ -247,8 +274,13 @@ class _RemoteDialogState extends State<RemoteDialog> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Gợi ý: lưu trang vào màn hình chính để mở nhanh trong lúc chạy show. '
-          'Mã kết nối chỉ dùng trong LAN và đổi mỗi lần bật remote.',
+          tr(
+            'Gợi ý: lưu trang vào màn hình chính để mở nhanh trong lúc chạy show. '
+                'Mã kết nối chỉ dùng trong LAN và đổi mỗi lần bật remote.',
+            'Tip: add the page to the home screen for quick access during the '
+                'show. The pairing code works on the LAN only and changes every '
+                'time the remote starts.',
+          ),
           style: TextStyle(
             color: ActDeckTheme.muted.withValues(alpha: 0.85),
             fontSize: 11,

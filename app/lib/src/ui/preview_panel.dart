@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../media/video_thumbnails.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
@@ -189,7 +190,7 @@ class _Standby extends StatelessWidget {
           if (cue != null) ...[
             const SizedBox(height: 4),
             Text(
-              'Tiếp theo: ${cue.name}',
+              tr('Tiếp theo: {name}', 'Next: {name}',  {'name': cue.name}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: ActDeckTheme.faint, fontSize: 9.5),
@@ -515,7 +516,7 @@ class _VideoStage extends StatelessWidget {
                 border: Border.all(color: color.withValues(alpha: 0.5)),
               ),
               child: Text(
-                'TIẾP THEO',
+                tr('TIẾP THEO', 'UP NEXT'),
                 style: TextStyle(
                   color: color,
                   fontSize: 8,
@@ -680,7 +681,11 @@ class _CueProgress extends StatelessWidget {
                 ),
               ),
               Text(
-                '${formatDuration(cue.remainingSecs)} còn lại',
+                tr(
+                  '{time} còn lại',
+                  '{time} left',
+                   {'time': formatDuration(cue.remainingSecs)},
+                ),
                 style: const TextStyle(
                   color: ActDeckTheme.muted,
                   fontSize: 8.5,

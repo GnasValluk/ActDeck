@@ -5,6 +5,8 @@
 /// Flutter and file system calls makes it easy to test.
 library;
 
+import '../i18n/i18n.dart';
+
 /// One act the wizard will create, with its cues in play order.
 class QuickShowGroup {
   const QuickShowGroup({required this.name, required this.files});
@@ -121,7 +123,8 @@ List<String> _sorted(List<String> files, String rootPath) {
   return copy;
 }
 
-String _nameOrFallback(String name) => name.isEmpty ? 'Tiết mục 1' : name;
+String _nameOrFallback(String name) =>
+    name.isEmpty ? tr('Tiết mục 1', 'Act 1') : name;
 
 /// Path separators normalized to `/`, without a trailing slash.
 String _normalize(String path) {

@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -14,8 +15,10 @@ Future<void> addGroupCue(
   final acts = controller.snapshot?.acts ?? const <rust.ActView>[];
   if (acts.every((act) => act.cues.every((cue) => cue.kind == 'group'))) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Chưa có cue nào để gom thành nhóm.'),
+      SnackBar(
+        content: Text(
+          tr('Chưa có cue nào để gom thành nhóm.', 'No cues to group yet.'),
+        ),
         backgroundColor: ActDeckTheme.errorSurface,
       ),
     );
@@ -32,7 +35,7 @@ Future<void> addGroupCue(
     cueIds: result.ids.toList(),
   );
   if (!context.mounted) return;
-  _report(context, controller, ok, 'Đã thêm nhóm cue');
+  _report(context, controller, ok, tr('Đã thêm nhóm cue', 'Cue group added'));
 }
 
 /// Import cues from a CSV file (act, name, file, duration, kind, text).
@@ -46,7 +49,12 @@ Future<void> importCsvCues(
   if (file == null || !context.mounted) return;
   final ok = await controller.importCsv(actId: actId, path: file.path);
   if (!context.mounted) return;
-  _report(context, controller, ok, 'Đã import danh sách cue từ CSV');
+  _report(
+    context,
+    controller,
+    ok,
+    tr('Đã import danh sách cue từ CSV', 'Cue list imported from CSV'),
+  );
 }
 
 /// Add a non-media cue from the act menu: wait, text/lyrics, note or stop.
@@ -59,7 +67,12 @@ Future<void> addSpecialCue(
   if (kind == 'stop') {
     final ok = await controller.addCue(actId: actId, kind: 'stop');
     if (!context.mounted) return;
-    _report(context, controller, ok, 'Đã thêm cue dừng tất cả');
+    _report(
+      context,
+      controller,
+      ok,
+      tr('Đã thêm cue dừng tất cả', 'Stop-all cue added'),
+    );
     return;
   }
 
@@ -76,7 +89,7 @@ Future<void> addSpecialCue(
       durationSec: result.seconds,
     );
     if (!context.mounted) return;
-    _report(context, controller, ok, 'Đã thêm cue chờ');
+    _report(context, controller, ok, tr('Đã thêm cue chờ', 'Wait cue added'));
     return;
   }
 
@@ -84,15 +97,29 @@ Future<void> addSpecialCue(
   final result = await showDialog<({String name, String text})>(
     context: context,
     builder: (_) => _ContentCueDialog(
-      title: isText ? 'Thêm chữ / lời' : 'Thêm ghi chú',
+      title: isText
+          ? tr('Thêm chữ / lời', 'Add text / lyrics')
+          : tr('Thêm ghi chú', 'Add note'),
       description: isText
-          ? 'Chữ này hiện trên màn hình output. Có thể sửa lại trong Inspector.'
-          : 'Ghi chú chỉ dành cho người vận hành, không hiện ra output.',
-      nameLabel: isText ? 'Tên cue' : 'Tên ghi chú',
-      textLabel: isText ? 'Nội dung chữ' : 'Nội dung ghi chú',
+          ? tr(
+              'Chữ này hiện trên màn hình output. Có thể sửa lại trong Inspector.',
+              'This text appears on the output screen. You can edit it in the Inspector.',
+            )
+          : tr(
+              'Ghi chú chỉ dành cho người vận hành, không hiện ra output.',
+              'Notes are for the operator only and never show on the output.',
+            ),
+      nameLabel: isText
+          ? tr('Tên cue', 'Cue name')
+          : tr('Tên ghi chú', 'Note name'),
+      textLabel: isText
+          ? tr('Nội dung chữ', 'Text content')
+          : tr('Nội dung ghi chú', 'Note content'),
       minLines: isText ? 6 : 3,
       requireText: isText,
-      confirmLabel: isText ? 'Thêm chữ' : 'Thêm ghi chú',
+      confirmLabel: isText
+          ? tr('Thêm chữ', 'Add text')
+          : tr('Thêm ghi chú', 'Add note'),
     ),
   );
   if (result == null || !context.mounted) return;
@@ -107,7 +134,9 @@ Future<void> addSpecialCue(
     context,
     controller,
     ok,
-    isText ? 'Đã thêm cue chữ' : 'Đã thêm ghi chú',
+    isText
+        ? tr('Đã thêm cue chữ', 'Text cue added')
+        : tr('Đã thêm ghi chú', 'Note added'),
   );
 }
 
@@ -120,7 +149,12 @@ void _report(
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(ok ? success : (controller.error ?? 'Không thêm được cue')),
+      content: Text(
+        ok
+            ? success
+            : (controller.error ??
+                  tr('Không thêm được cue', 'Could not add the cue')),
+      ),
       backgroundColor: ok
           ? ActDeckTheme.successSurface
           : ActDeckTheme.errorSurface,
@@ -138,7 +172,7 @@ class _GroupCueDialog extends StatefulWidget {
 }
 
 class _GroupCueDialogState extends State<_GroupCueDialog> {
-  final _name = TextEditingController(text: 'Nhóm cue');
+  final _name = TextEditingController(text: tr('Nhóm cue', 'Cue group'));
   final Set<String> _selected = <String>{};
 
   @override
@@ -151,17 +185,21 @@ class _GroupCueDialogState extends State<_GroupCueDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: ActDeckTheme.surface,
-      title: const Text('Thêm nhóm cue'),
+      title: Text(tr('Thêm nhóm cue', 'Add cue group')),
       content: SizedBox(
         width: 560,
         height: 460,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Các cue được chọn sẽ bắt đầu cùng một thời điểm khi bấm GO. '
-              'Nhóm kết thúc khi cue dài nhất chạy xong.',
-              style: TextStyle(
+            Text(
+              tr(
+                'Các cue được chọn sẽ bắt đầu cùng một thời điểm khi bấm GO. '
+                    'Nhóm kết thúc khi cue dài nhất chạy xong.',
+                'Selected cues start together when you press GO. '
+                    'The group ends when the longest cue finishes.',
+              ),
+              style: const TextStyle(
                 color: ActDeckTheme.muted,
                 fontSize: 12,
                 height: 1.5,
@@ -170,7 +208,9 @@ class _GroupCueDialogState extends State<_GroupCueDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _name,
-              decoration: const InputDecoration(labelText: 'Tên nhóm'),
+              decoration: InputDecoration(
+                labelText: tr('Tên nhóm', 'Group name'),
+              ),
             ),
             const SizedBox(height: 10),
             Expanded(
@@ -232,7 +272,7 @@ class _GroupCueDialogState extends State<_GroupCueDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(
           onPressed: _selected.isEmpty
@@ -240,7 +280,13 @@ class _GroupCueDialogState extends State<_GroupCueDialog> {
               : () => Navigator.of(
                   context,
                 ).pop((name: _name.text.trim(), ids: _selected)),
-          child: Text('Thêm nhóm (${_selected.length})'),
+          child: Text(
+            tr(
+              'Thêm nhóm ({n})',
+              'Add group ({n})',
+               {'n': _selected.length},
+            ),
+          ),
         ),
       ],
     );
@@ -255,7 +301,7 @@ class _WaitCueDialog extends StatefulWidget {
 }
 
 class _WaitCueDialogState extends State<_WaitCueDialog> {
-  final _name = TextEditingController(text: 'Chờ');
+  final _name = TextEditingController(text: tr('Chờ', 'Wait'));
   final _seconds = TextEditingController(text: '5');
   String? _error;
 
@@ -269,7 +315,12 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
   void _submit() {
     final seconds = double.tryParse(_seconds.text.trim().replaceAll(',', '.'));
     if (seconds == null || seconds <= 0) {
-      setState(() => _error = 'Số giây phải lớn hơn 0.');
+      setState(
+        () => _error = tr(
+          'Số giây phải lớn hơn 0.',
+          'Seconds must be greater than 0.',
+        ),
+      );
       return;
     }
     Navigator.of(context).pop((name: _name.text.trim(), seconds: seconds));
@@ -279,17 +330,21 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: ActDeckTheme.surface,
-      title: const Text('Thêm cue chờ'),
+      title: Text(tr('Thêm cue chờ', 'Add wait cue')),
       content: SizedBox(
         width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Cue chờ giữ chỗ trong cue list. Hết số giây, cue kế tiếp có thể '
-              'tự chạy nếu bật auto-follow.',
-              style: TextStyle(
+            Text(
+              tr(
+                'Cue chờ giữ chỗ trong cue list. Hết số giây, cue kế tiếp có thể '
+                    'tự chạy nếu bật auto-follow.',
+                'A wait cue holds a place in the cue list. When the time is up, '
+                    'the next cue can auto-follow if enabled.',
+              ),
+              style: const TextStyle(
                 color: ActDeckTheme.muted,
                 fontSize: 12,
                 height: 1.5,
@@ -299,7 +354,7 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Tên cue'),
+              decoration: InputDecoration(labelText: tr('Tên cue', 'Cue name')),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -307,7 +362,7 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(labelText: 'Số giây'),
+              decoration: InputDecoration(labelText: tr('Số giây', 'Seconds')),
               onSubmitted: (_) => _submit(),
             ),
             if (_error != null) ...[
@@ -323,9 +378,12 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Thêm cue chờ')),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(tr('Thêm cue chờ', 'Add wait cue')),
+        ),
       ],
     );
   }
@@ -370,11 +428,16 @@ class _ContentCueDialogState extends State<_ContentCueDialog> {
     final name = _name.text.trim();
     final text = _text.text.trim();
     if (widget.requireText && text.isEmpty) {
-      setState(() => _error = 'Cần nhập nội dung.');
+      setState(() => _error = tr('Cần nhập nội dung.', 'Content is required.'));
       return;
     }
     if (!widget.requireText && name.isEmpty && text.isEmpty) {
-      setState(() => _error = 'Nhập tên hoặc nội dung ghi chú.');
+      setState(
+        () => _error = tr(
+          'Nhập tên hoặc nội dung ghi chú.',
+          'Enter a name or note content.',
+        ),
+      );
       return;
     }
     Navigator.of(context).pop((name: name, text: text));
@@ -405,7 +468,10 @@ class _ContentCueDialogState extends State<_ContentCueDialog> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: widget.nameLabel,
-                helperText: 'Để trống sẽ lấy dòng đầu của nội dung.',
+                helperText: tr(
+                  'Để trống sẽ lấy dòng đầu của nội dung.',
+                  'Leave empty to use the first line of the content.',
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -431,7 +497,7 @@ class _ContentCueDialogState extends State<_ContentCueDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
       ],

@@ -1,6 +1,7 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 
 import '../state/engine_controller.dart';
@@ -76,7 +77,7 @@ class _CueListPanelState extends State<CueListPanel> {
                   child: OutlinedButton.icon(
                     onPressed: _addAct,
                     icon: const Icon(Icons.add_rounded, size: 15),
-                    label: const Text('Thêm act'),
+                    label: Text(tr('Thêm act', 'Add act')),
                   ),
                 ),
               ],
@@ -146,9 +147,13 @@ class _CueListPanelState extends State<CueListPanel> {
   Future<void> _addAct() async {
     final name = await promptText(
       context,
-      title: 'Thêm act',
-      label: 'Tên tiết mục',
-      initial: 'Tiết mục ${(controller.snapshot?.acts.length ?? 0) + 1}',
+      title: tr('Thêm act', 'Add act'),
+      label: tr('Tên tiết mục', 'Act name'),
+      initial: tr(
+        'Tiết mục {n}',
+        'Act {n}',
+         {'n': (controller.snapshot?.acts.length ?? 0) + 1},
+      ),
     );
     if (name == null || name.trim().isEmpty) return;
     await controller.addAct(name.trim());
@@ -224,7 +229,11 @@ class _ActSection extends StatelessWidget {
               if ((act.estimatedMinutes) > 0) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '~${act.estimatedMinutes} phút',
+                  tr(
+                    '~{n} phút',
+                    '~{n} min',
+                     {'n': act.estimatedMinutes},
+                  ),
                   style: const TextStyle(
                     color: ActDeckTheme.faint,
                     fontSize: 9.5,
@@ -305,8 +314,8 @@ class _ActSection extends StatelessWidget {
   Future<void> _renameAct(BuildContext context) async {
     final name = await promptText(
       context,
-      title: 'Đổi tên act',
-      label: 'Tên tiết mục',
+      title: tr('Đổi tên act', 'Rename act'),
+      label: tr('Tên tiết mục', 'Act name'),
       initial: act.name,
     );
     if (name == null || name.trim().isEmpty) return;
@@ -316,10 +325,12 @@ class _ActSection extends StatelessWidget {
   Future<void> _deleteAct(BuildContext context) async {
     final confirmed = await confirmAction(
       context,
-      title: 'Xóa act?',
-      message:
-          'Xóa "${act.name}" cùng toàn bộ ${act.cues.length} cue bên trong. '
-          'Không thể hoàn tác.',
+      title: tr('Xóa act?', 'Delete act?'),
+      message: tr(
+        'Xóa "{name}" cùng toàn bộ {count} cue bên trong. Không thể hoàn tác.',
+        'Delete "{name}" and all {count} cues inside it. This cannot be undone.',
+         {'name': act.name, 'count': act.cues.length},
+      ),
     );
     if (!confirmed) return;
     await controller.deleteAct(act.id);
@@ -346,7 +357,7 @@ class _ActMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<String>(
-      tooltip: 'Tùy chọn act',
+      tooltip: tr('Tùy chọn act', 'Act options'),
       icon: const Icon(Icons.more_horiz_rounded, size: 17),
       color: ActDeckTheme.surfaceHigh,
       padding: EdgeInsets.zero,
@@ -370,44 +381,71 @@ class _ActMenu extends StatelessWidget {
             onDelete();
         }
       },
-      itemBuilder: (context) => const [
+      itemBuilder: (context) => [
         PopupMenuItem(
           value: 'media',
-          child: Text('Thêm media…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm media…', 'Add media…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
-        PopupMenuDivider(),
+        const PopupMenuDivider(),
         PopupMenuItem(
           value: 'wait',
-          child: Text('Thêm cue chờ…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm cue chờ…', 'Add wait cue…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'text',
-          child: Text('Thêm chữ / lời…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm chữ / lời…', 'Add text / lyrics…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'note',
-          child: Text('Thêm ghi chú…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm ghi chú…', 'Add note…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'stop',
-          child: Text('Thêm cue dừng', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm cue dừng', 'Add stop cue'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'group',
-          child: Text('Thêm nhóm cue…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Thêm nhóm cue…', 'Add cue group…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'csv',
-          child: Text('Import CSV…', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Import CSV…', 'Import CSV…'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
-        PopupMenuDivider(),
+        const PopupMenuDivider(),
         PopupMenuItem(
           value: 'rename',
-          child: Text('Đổi tên act', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Đổi tên act', 'Rename act'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
         PopupMenuItem(
           value: 'delete',
-          child: Text('Xóa act', style: TextStyle(fontSize: 12.5)),
+          child: Text(
+            tr('Xóa act', 'Delete act'),
+            style: const TextStyle(fontSize: 12.5),
+          ),
         ),
       ],
     );
@@ -423,17 +461,20 @@ class _DropRow extends StatelessWidget {
       width: double.infinity,
       color: ActDeckTheme.accentSoft,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(
+          const Icon(
             Icons.move_to_inbox_rounded,
             size: 15,
             color: ActDeckTheme.accentBright,
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           Text(
-            'Thả để thêm vào cuối act này',
-            style: TextStyle(
+            tr(
+              'Thả để thêm vào cuối act này',
+              'Drop to add to the end of this act',
+            ),
+            style: const TextStyle(
               color: ActDeckTheme.accentBright,
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
@@ -483,9 +524,15 @@ class _EmptyAct extends StatelessWidget {
                   child: Text(
                     enabled
                         ? (highlighted
-                              ? 'Thả để thêm cue vào act này'
-                              : 'Kéo thả media vào đây hoặc bấm để thêm cue')
-                        : 'Chưa có cue',
+                              ? tr(
+                                  'Thả để thêm cue vào act này',
+                                  'Drop to add cues to this act',
+                                )
+                              : tr(
+                                  'Kéo thả media vào đây hoặc bấm để thêm cue',
+                                  'Drag media here or click to add a cue',
+                                ))
+                        : tr('Chưa có cue', 'No cues yet'),
                     style: TextStyle(
                       color: highlighted
                           ? ActDeckTheme.accentBright
@@ -636,8 +683,8 @@ class _CueRowState extends State<_CueRow> {
                                   ),
                                   if (isNext) ...[
                                     const SizedBox(width: 8),
-                                    const StatusPill(
-                                      label: 'TIẾP THEO',
+                                    StatusPill(
+                                      label: tr('TIẾP THEO', 'NEXT'),
                                       color: ActDeckTheme.accent,
                                       dense: true,
                                     ),
@@ -693,21 +740,25 @@ class _CueRowState extends State<_CueRow> {
                         if (isPlaying || isPaused)
                           StatusPill(
                             label: isPlaying
-                                ? 'ĐANG CHẠY ${formatDuration(remaining)}'
-                                : 'TẠM DỪNG',
+                                ? tr(
+                                    'ĐANG CHẠY {time}',
+                                    'PLAYING {time}',
+                                     {'time': formatDuration(remaining)},
+                                  )
+                                : tr('TẠM DỪNG', 'PAUSED'),
                             color: isPlaying ? color : ActDeckTheme.yellow,
                             pulse: isPlaying,
                             dense: true,
                           )
                         else if (isNext)
-                          const StatusPill(
-                            label: 'SẴN SÀNG',
+                          StatusPill(
+                            label: tr('SẴN SÀNG', 'READY'),
                             color: ActDeckTheme.accent,
                             dense: true,
                           )
                         else if (isDone)
-                          const StatusPill(
-                            label: 'XONG',
+                          StatusPill(
+                            label: tr('XONG', 'DONE'),
                             color: ActDeckTheme.faint,
                             dense: true,
                           )
@@ -823,10 +874,18 @@ class _CueHint extends StatelessWidget {
           Expanded(
             child: Text(
               dragging
-                  ? 'Thả file media (hoặc cả thư mục) để thêm cue vào act đang trỏ tới'
-                  : 'Kéo thả file vào đây để thêm cue · Space = GO · '
-                        '← → = chọn cue · Esc = PANIC · F1–F8 = pad · '
-                        'F9 = kiểm tra · Ctrl+S = lưu',
+                  ? tr(
+                      'Thả file media (hoặc cả thư mục) để thêm cue vào act đang trỏ tới',
+                      'Drop media files (or a folder) to add cues to the highlighted act',
+                    )
+                  : tr(
+                      'Kéo thả file vào đây để thêm cue · Space = GO · '
+                          '← → = chọn cue · Esc = PANIC · F1–F8 = pad · '
+                          'F9 = kiểm tra · Ctrl+S = lưu',
+                      'Drag files here to add cues · Space = GO · '
+                          '← → = select cue · Esc = PANIC · F1–F8 = pad · '
+                          'F9 = preflight · Ctrl+S = save',
+                    ),
               style: TextStyle(
                 color: dragging ? ActDeckTheme.accent : ActDeckTheme.faint,
                 fontSize: 9.5,
@@ -850,7 +909,9 @@ class _DropOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = actName == null
-        ? (anyAct ? 'act cuối cùng' : 'một act mới')
+        ? (anyAct
+              ? tr('act cuối cùng', 'the last act')
+              : tr('một act mới', 'a new act'))
         : '“$actName”';
     return Container(
       margin: const EdgeInsets.all(8),
@@ -896,7 +957,11 @@ class _DropOverlay extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Thả để thêm cue vào $target',
+              tr(
+                'Thả để thêm cue vào {target}',
+                'Drop to add cues to {target}',
+                 {'target': target},
+              ),
               style: const TextStyle(
                 color: ActDeckTheme.text,
                 fontSize: 12.5,
@@ -904,9 +969,12 @@ class _DropOverlay extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Audio, video, ảnh, chữ · thư mục sẽ được quét media bên trong',
-              style: TextStyle(color: ActDeckTheme.faint, fontSize: 10.5),
+            Text(
+              tr(
+                'Audio, video, ảnh, chữ · thư mục sẽ được quét media bên trong',
+                'Audio, video, images, text · folders are scanned for media',
+              ),
+              style: const TextStyle(color: ActDeckTheme.faint, fontSize: 10.5),
             ),
           ],
         ),

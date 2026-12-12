@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../i18n/i18n.dart';
 import '../theme.dart';
 import 'display_utils.dart';
 import 'output_protocol.dart';
@@ -132,7 +133,13 @@ class _OutputScreenState extends State<OutputScreen> {
           _apply(OutputFrame.fromJson(call.arguments));
           return null;
         default:
-          throw MissingPluginException('Không hỗ trợ ${call.method}');
+          throw MissingPluginException(
+            tr(
+              'Không hỗ trợ {method}',
+              'Unsupported {method}',
+               {'method': call.method},
+            ),
+          );
       }
     });
     debugPrint('ActDeck output: channel ready');
@@ -153,7 +160,13 @@ class _OutputScreenState extends State<OutputScreen> {
           );
           return null;
         default:
-          throw MissingPluginException('Không hỗ trợ ${call.method}');
+          throw MissingPluginException(
+            tr(
+              'Không hỗ trợ {method}',
+              'Unsupported {method}',
+               {'method': call.method},
+            ),
+          );
       }
     });
   }
@@ -391,9 +404,9 @@ class _OutputScreenState extends State<OutputScreen> {
             style: const TextStyle(color: ActDeckTheme.muted, fontSize: 24),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Không tìm thấy media',
-            style: TextStyle(color: ActDeckTheme.muted, fontSize: 14),
+          Text(
+            tr('Không tìm thấy media', 'Media not found'),
+            style: const TextStyle(color: ActDeckTheme.muted, fontSize: 14),
           ),
         ],
       ),

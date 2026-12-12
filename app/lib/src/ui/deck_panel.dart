@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -22,9 +23,9 @@ class _DeckPanelState extends State<DeckPanel> {
   Future<void> _addPage() async {
     final name = await promptText(
       context,
-      title: 'Trang deck mới',
-      label: 'Tên trang',
-      initial: 'Trang ${(_pages.length + 1)}',
+      title: tr('Trang deck mới', 'New deck page'),
+      label: tr('Tên trang', 'Page name'),
+      initial: tr('Trang {n}', 'Page {n}',  {'n': _pages.length + 1}),
     );
     if (name == null) return;
     await widget.controller.addDeckPage(name.trim());
@@ -38,8 +39,8 @@ class _DeckPanelState extends State<DeckPanel> {
   Future<void> _renamePage(rust.DeckPageView page) async {
     final name = await promptText(
       context,
-      title: 'Đổi tên trang',
-      label: 'Tên trang',
+      title: tr('Đổi tên trang', 'Rename page'),
+      label: tr('Tên trang', 'Page name'),
       initial: page.name,
     );
     if (name == null || name.trim().isEmpty) return;
@@ -49,9 +50,12 @@ class _DeckPanelState extends State<DeckPanel> {
   Future<void> _deletePage(rust.DeckPageView page) async {
     final confirmed = await confirmAction(
       context,
-      title: 'Xóa trang deck?',
-      message:
-          'Xóa "${page.name}" cùng ${page.pads.length} pad trên trang này.',
+      title: tr('Xóa trang deck?', 'Delete deck page?'),
+      message: tr(
+        'Xóa "{name}" cùng {count} pad trên trang này.',
+        'Delete "{name}" and the {count} pads on this page.',
+         {'name': page.name, 'count': page.pads.length},
+      ),
     );
     if (!confirmed) return;
     await widget.controller.deleteDeckPage(page.id);
@@ -88,12 +92,15 @@ class _DeckPanelState extends State<DeckPanel> {
     if (pages.isEmpty) {
       return EmptyState(
         icon: Icons.grid_view_rounded,
-        title: 'Chưa có trang deck nào',
-        message: 'Thêm trang và gán cue vào pad để chạy nhanh khi đang diễn.',
+        title: tr('Chưa có trang deck nào', 'No deck pages yet'),
+        message: tr(
+          'Thêm trang và gán cue vào pad để chạy nhanh khi đang diễn.',
+          'Add a page and assign cues to pads for fast triggering mid-show.',
+        ),
         action: FilledButton.icon(
           onPressed: _addPage,
           icon: const Icon(Icons.add_rounded, size: 16),
-          label: const Text('Tạo trang deck'),
+          label: Text(tr('Tạo trang deck', 'Create deck page')),
         ),
       );
     }
@@ -125,7 +132,7 @@ class _DeckPanelState extends State<DeckPanel> {
                         ),
                       if (_editing)
                         PopupMenuButton<String>(
-                          tooltip: 'Trang hiện tại',
+                          tooltip: tr('Trang hiện tại', 'Current page'),
                           color: ActDeckTheme.surfaceHigh,
                           icon: const Icon(
                             Icons.more_horiz_rounded,
@@ -137,14 +144,14 @@ class _DeckPanelState extends State<DeckPanel> {
                             if (value == 'delete') _deletePage(page);
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'rename',
-                              child: Text('Đổi tên trang'),
+                              child: Text(tr('Đổi tên trang', 'Rename page')),
                             ),
                             PopupMenuItem(
                               value: 'delete',
                               enabled: pages.length > 1,
-                              child: const Text('Xóa trang'),
+                              child: Text(tr('Xóa trang', 'Delete page')),
                             ),
                           ],
                         ),
@@ -155,7 +162,7 @@ class _DeckPanelState extends State<DeckPanel> {
               const SizedBox(width: 6),
               IconButton(
                 onPressed: _addPage,
-                tooltip: 'Thêm trang',
+                tooltip: tr('Thêm trang', 'Add page'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(
                   Icons.add_circle_outline_rounded,
@@ -170,7 +177,9 @@ class _DeckPanelState extends State<DeckPanel> {
                   _editing ? Icons.check_rounded : Icons.edit_outlined,
                   size: 15,
                 ),
-                label: Text(_editing ? 'Xong' : 'Sửa deck'),
+                label: Text(
+                  _editing ? tr('Xong', 'Done') : tr('Sửa deck', 'Edit deck'),
+                ),
                 style: TextButton.styleFrom(
                   foregroundColor: _editing
                       ? ActDeckTheme.accentBright
@@ -182,7 +191,7 @@ class _DeckPanelState extends State<DeckPanel> {
                 ),
               ),
               Text(
-                '${page.pads.length} pad',
+                tr('{n} pad', '{n} pads',  {'n': page.pads.length}),
                 style: const TextStyle(color: ActDeckTheme.faint, fontSize: 10),
               ),
             ],
@@ -192,12 +201,19 @@ class _DeckPanelState extends State<DeckPanel> {
           child: !hasPads && !_editing
               ? EmptyState(
                   icon: Icons.add_to_photos_outlined,
-                  title: 'Trang "${page.name}" chưa có pad',
-                  message: 'Gán cue vào pad để chạy bằng một cú bấm.',
+                  title: tr(
+                    'Trang "{name}" chưa có pad',
+                    'Page "{name}" has no pads yet',
+                     {'name': page.name},
+                  ),
+                  message: tr(
+                    'Gán cue vào pad để chạy bằng một cú bấm.',
+                    'Assign a cue to a pad to trigger it with one click.',
+                  ),
                   action: FilledButton.icon(
                     onPressed: () => setState(() => _editing = true),
                     icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Thêm pad'),
+                    label: Text(tr('Thêm pad', 'Add pad')),
                   ),
                 )
               : LayoutBuilder(
@@ -250,8 +266,14 @@ class _DeckPanelState extends State<DeckPanel> {
               Expanded(
                 child: Text(
                   _editing
-                      ? 'Bấm pad để đổi cue hoặc xóa. Bấm "Xong" để chạy show.'
-                      : 'Bấm pad để chạy ngay. Phím tắt hiển thị góc phải.',
+                      ? tr(
+                          'Bấm pad để đổi cue hoặc xóa. Bấm "Xong" để chạy show.',
+                          'Click a pad to change its cue or delete it. Click "Done" to perform.',
+                        )
+                      : tr(
+                          'Bấm pad để chạy ngay. Phím tắt hiển thị góc phải.',
+                          'Click a pad to trigger it. Shortcuts appear on the right.',
+                        ),
                   style: const TextStyle(
                     color: ActDeckTheme.faint,
                     fontSize: 9.5,
@@ -430,9 +452,9 @@ class _PadCardState extends State<_PadCard> {
                 const SizedBox(height: 3),
                 Text(
                   playing
-                      ? 'ĐANG CHẠY'
+                      ? tr('ĐANG CHẠY', 'PLAYING')
                       : widget.pad.cueId == null
-                      ? 'Chưa gán cue'
+                      ? tr('Chưa gán cue', 'No cue assigned')
                       : widget.pad.cueName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -497,7 +519,7 @@ class _AddPadCardState extends State<_AddPadCard> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Thêm pad',
+                tr('Thêm pad', 'Add pad'),
                 style: TextStyle(
                   color: _hovered
                       ? ActDeckTheme.accentBright
@@ -568,7 +590,11 @@ class _PadDialogState extends State<_PadDialog> {
     ];
     return AlertDialog(
       backgroundColor: ActDeckTheme.surface,
-      title: Text(widget.pad == null ? 'Thêm pad' : 'Sửa pad'),
+      title: Text(
+        widget.pad == null
+            ? tr('Thêm pad', 'Add pad')
+            : tr('Sửa pad', 'Edit pad'),
+      ),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -576,9 +602,12 @@ class _PadDialogState extends State<_PadDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (cues.isEmpty)
-              const Text(
-                'Show chưa có cue nào để gán. Thêm media vào cue list trước.',
-                style: TextStyle(
+              Text(
+                tr(
+                  'Show chưa có cue nào để gán. Thêm media vào cue list trước.',
+                  'This show has no cues to assign. Add media to the cue list first.',
+                ),
+                style: const TextStyle(
                   color: ActDeckTheme.muted,
                   fontSize: 12,
                   height: 1.5,
@@ -618,15 +647,21 @@ class _PadDialogState extends State<_PadDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _label,
-                decoration: const InputDecoration(
-                  labelText: 'Nhãn trên pad',
-                  helperText: 'Trống = dùng tên cue.',
+                decoration: InputDecoration(
+                  labelText: tr('Nhãn trên pad', 'Pad label'),
+                  helperText: tr(
+                    'Trống = dùng tên cue.',
+                    'Empty = use the cue name.',
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
-                'Bấm pad sẽ chạy cue ngay, kể cả khi show đang diễn.',
-                style: TextStyle(
+              Text(
+                tr(
+                  'Bấm pad sẽ chạy cue ngay, kể cả khi show đang diễn.',
+                  'Clicking the pad triggers its cue immediately, even mid-show.',
+                ),
+                style: const TextStyle(
                   color: ActDeckTheme.muted,
                   fontSize: 10.5,
                   height: 1.4,
@@ -642,11 +677,11 @@ class _PadDialogState extends State<_PadDialog> {
             onPressed: () =>
                 Navigator.of(context).pop(const _PadResult(delete: true)),
             style: TextButton.styleFrom(foregroundColor: ActDeckTheme.red),
-            child: const Text('Xóa pad'),
+            child: Text(tr('Xóa pad', 'Delete pad')),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(
           onPressed: _cueId == null
@@ -654,7 +689,7 @@ class _PadDialogState extends State<_PadDialog> {
               : () => Navigator.of(
                   context,
                 ).pop(_PadResult(cueId: _cueId, label: _label.text)),
-          child: const Text('Lưu pad'),
+          child: Text(tr('Lưu pad', 'Save pad')),
         ),
       ],
     );

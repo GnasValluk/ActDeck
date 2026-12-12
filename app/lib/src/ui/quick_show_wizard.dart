@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'media_import.dart';
@@ -38,11 +39,26 @@ Future<void> showQuickShowWizard(
 
   final buffer = StringBuffer(
     result.cancelled
-        ? 'Đã dừng nhập sau ${result.cues} cue trong ${result.acts} act'
-        : 'Đã tạo show với ${result.cues} cue trong ${result.acts} act',
+        ? tr(
+            'Đã dừng nhập sau {cues} cue trong {acts} act',
+            'Import stopped after {cues} cues in {acts} acts',
+             {'cues': result.cues, 'acts': result.acts},
+          )
+        : tr(
+            'Đã tạo show với {cues} cue trong {acts} act',
+            'Created a show with {cues} cues in {acts} acts',
+             {'cues': result.cues, 'acts': result.acts},
+          ),
   );
   if (result.failed > 0) {
-    buffer.write(' · bỏ qua ${result.failed} file lỗi');
+    buffer.write(
+      trPlural(
+        result.failed,
+        vi: ' · bỏ qua {n} file lỗi',
+        enOne: ' · skipped 1 failed file',
+        enMany: ' · skipped {n} failed files',
+      ),
+    );
   }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -104,7 +120,9 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
   }
 
   Future<void> _pickFolder() async {
-    final path = await getDirectoryPath(confirmButtonText: 'Chọn thư mục');
+    final path = await getDirectoryPath(
+      confirmButtonText: tr('Chọn thư mục', 'Choose folder'),
+    );
     if (path == null || path.isEmpty) return;
     setState(() {
       _scanning = true;
@@ -117,7 +135,11 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
       if (!mounted) return;
       setState(() {
         _scanning = false;
-        _error = 'Không đọc được thư mục: $error';
+        _error = tr(
+          'Không đọc được thư mục: {error}',
+          'Could not read the folder: {error}',
+           {'error': error},
+        );
       });
       return;
     }
@@ -143,7 +165,12 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
     final name = _nameController.text.trim();
     final path = _pathController.text.trim();
     if (path.isEmpty) {
-      setState(() => _error = 'Chưa chọn thư mục lưu show.');
+      setState(
+        () => _error = tr(
+          'Chưa chọn thư mục lưu show.',
+          'Choose a folder to save the show first.',
+        ),
+      );
       return;
     }
 
@@ -163,7 +190,9 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
     if (!ok) {
       setState(() {
         _creating = false;
-        _error = widget.controller.error ?? 'Không tạo được show.';
+        _error =
+            widget.controller.error ??
+            tr('Không tạo được show.', 'Could not create the show.');
       });
       return;
     }
@@ -241,7 +270,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
               size: 20,
             ),
             const SizedBox(width: 10),
-            const Text('Tạo show nhanh'),
+            Text(tr('Tạo show nhanh', 'Quick show')),
           ],
         ),
         content: SizedBox(
@@ -251,10 +280,14 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Chọn một thư mục nhạc/hình. ActDeck sẽ quét media bên trong '
-                  'và tạo sẵn cue list, mỗi thư mục con có thể thành một act.',
-                  style: TextStyle(
+                Text(
+                  tr(
+                    'Chọn một thư mục nhạc/hình. ActDeck sẽ quét media bên trong '
+                        'và tạo sẵn cue list, mỗi thư mục con có thể thành một act.',
+                    'Pick a music/image folder. ActDeck scans the media inside '
+                        'and builds a cue list, with each sub-folder as an act.',
+                  ),
+                  style: const TextStyle(
                     color: ActDeckTheme.muted,
                     fontSize: 12,
                     height: 1.5,
@@ -268,8 +301,8 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                       icon: const Icon(Icons.folder_open_rounded, size: 16),
                       label: Text(
                         root == null
-                            ? 'Chọn thư mục media'
-                            : 'Chọn thư mục khác',
+                            ? tr('Chọn thư mục media', 'Choose media folder')
+                            : tr('Chọn thư mục khác', 'Choose another folder'),
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: ActDeckTheme.text,
@@ -285,7 +318,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                       child: Tooltip(
                         message: root ?? '',
                         child: Text(
-                          root ?? 'Chưa chọn thư mục',
+                          root ?? tr('Chưa chọn thư mục', 'No folder selected'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -307,9 +340,12 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                     backgroundColor: ActDeckTheme.border,
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Đang quét thư mục…',
-                    style: TextStyle(color: ActDeckTheme.muted, fontSize: 11),
+                  Text(
+                    tr('Đang quét thư mục…', 'Scanning the folder…'),
+                    style: const TextStyle(
+                      color: ActDeckTheme.muted,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
                 if (root != null && !_scanning) ...[
@@ -327,9 +363,18 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                     ),
                     child: Text(
                       _files.isEmpty
-                          ? 'Không tìm thấy file media nào trong thư mục này.'
-                          : 'Tìm thấy ${_files.length} file media · sẽ tạo '
-                                '${groups.length} act',
+                          ? tr(
+                              'Không tìm thấy file media nào trong thư mục này.',
+                              'No media files found in this folder.',
+                            )
+                          : tr(
+                              'Tìm thấy {files} file media · sẽ tạo {acts} act',
+                              'Found {files} media files · will create {acts} acts',
+                               {
+                                'files': _files.length,
+                                'acts': groups.length,
+                              },
+                            ),
                       style: TextStyle(
                         color: _files.isEmpty
                             ? ActDeckTheme.red
@@ -348,14 +393,23 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                           : (value) => setState(() => _perFolder = value),
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      title: const Text(
-                        'Mỗi thư mục con là một act',
-                        style: TextStyle(fontSize: 12.5),
+                      title: Text(
+                        tr(
+                          'Mỗi thư mục con là một act',
+                          'Each sub-folder becomes an act',
+                        ),
+                        style: const TextStyle(fontSize: 12.5),
                       ),
                       subtitle: Text(
                         _perFolder
-                            ? 'Media trong từng thư mục xếp thành act riêng.'
-                            : 'Gộp tất cả vào một act theo thứ tự tên file.',
+                            ? tr(
+                                'Media trong từng thư mục xếp thành act riêng.',
+                                'Media in each folder becomes its own act.',
+                              )
+                            : tr(
+                                'Gộp tất cả vào một act theo thứ tự tên file.',
+                                'Merge everything into one act ordered by file name.',
+                              ),
                         style: const TextStyle(
                           color: ActDeckTheme.muted,
                           fontSize: 11,
@@ -426,7 +480,12 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  '${group.count} cue',
+                                  trPlural(
+                                    group.count,
+                                    vi: '{n} cue',
+                                    enOne: '1 cue',
+                                    enMany: '{n} cues',
+                                  ),
                                   style: const TextStyle(
                                     color: ActDeckTheme.muted,
                                     fontSize: 10.5,
@@ -444,15 +503,20 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                 TextField(
                   controller: _nameController,
                   enabled: !_creating,
-                  decoration: const InputDecoration(labelText: 'Tên show'),
+                  decoration: InputDecoration(
+                    labelText: tr('Tên show', 'Show name'),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _pathController,
                   enabled: !_creating,
-                  decoration: const InputDecoration(
-                    labelText: 'Thư mục .actdeck',
-                    helperText: 'Media sẽ được copy vào thư mục này.',
+                  decoration: InputDecoration(
+                    labelText: tr('Thư mục .actdeck', '.actdeck folder'),
+                    helperText: tr(
+                      'Media sẽ được copy vào thư mục này.',
+                      'Media will be copied into this folder.',
+                    ),
                   ),
                 ),
                 if (_error != null) ...[
@@ -477,8 +541,15 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                   const SizedBox(height: 7),
                   Text(
                     _cancelRequested
-                        ? 'Đang dừng sau file hiện tại…'
-                        : 'Đang nhập media $_done/$_total…',
+                        ? tr(
+                            'Đang dừng sau file hiện tại…',
+                            'Stopping after the current file…',
+                          )
+                        : tr(
+                            'Đang nhập media {done}/{total}…',
+                            'Importing media {done}/{total}…',
+                             {'done': _done, 'total': _total},
+                          ),
                     style: const TextStyle(
                       color: ActDeckTheme.muted,
                       fontSize: 11,
@@ -487,10 +558,14 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                 ],
                 if (root != null && _files.isNotEmpty && !_creating) ...[
                   const SizedBox(height: 12),
-                  const Text(
-                    'Show đang mở sẽ được thay thế. Show cũ đã được autosave '
-                    'nên vẫn mở lại được.',
-                    style: TextStyle(
+                  Text(
+                    tr(
+                      'Show đang mở sẽ được thay thế. Show cũ đã được autosave '
+                          'nên vẫn mở lại được.',
+                      'The open show will be replaced. The old show was autosaved, '
+                          'so you can still open it again.',
+                    ),
+                    style: const TextStyle(
                       color: ActDeckTheme.muted,
                       fontSize: 10.5,
                       height: 1.4,
@@ -506,12 +581,20 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
             onPressed: _creating
                 ? () => setState(() => _cancelRequested = true)
                 : () => Navigator.of(context).pop(),
-            child: Text(_creating ? 'Dừng nhập' : 'Hủy'),
+            child: Text(
+              _creating ? tr('Dừng nhập', 'Stop import') : tr('Hủy', 'Cancel'),
+            ),
           ),
           FilledButton(
             onPressed: _creating || _files.isEmpty ? null : _create,
             child: Text(
-              _creating ? 'Đang tạo…' : 'Tạo show (${_files.length} cue)',
+              _creating
+                  ? tr('Đang tạo…', 'Creating…')
+                  : tr(
+                      'Tạo show ({n} cue)',
+                      'Create show ({n} cues)',
+                       {'n': _files.length},
+                    ),
             ),
           ),
         ],

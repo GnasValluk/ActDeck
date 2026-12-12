@@ -1,5 +1,9 @@
 # ActDeck
 
+<p align="center">
+  <img src="app/assets/branding/actdeck-logo.png" alt="ActDeck logo" width="360">
+</p>
+
 [![CI](https://github.com/GnasValluk/ActDeck/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/GnasValluk/ActDeck/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/GnasValluk/ActDeck?style=flat-square)](https://github.com/GnasValluk/ActDeck/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
@@ -9,17 +13,23 @@
 ActDeck giúp bạn kéo nhạc/hình/video vào, xếp thành kịch bản, bấm **GO** là chạy —
 giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ thuật.
 
+> **English:** ActDeck is an offline-first soundboard, cue list and output screen
+> for live shows and concerts. Drop in music, images and video, arrange them into
+> a running order, then press **GO**. The interface is fully bilingual
+> (Vietnamese/English) and the language can be switched at any time.
+
 - **UI:** Flutter (Windows/macOS ưu tiên, mobile làm remote)
+- **Ngôn ngữ:** song ngữ Việt/Anh, đổi ngay trên thanh công cụ và ghi nhớ lựa chọn
 - **Core:** Rust — nguồn sự thật duy nhất của trạng thái show
 - **Cầu nối:** `flutter_rust_bridge`
 - **Offline-first**, không cần mạng khi chạy show
 
-> Trạng thái hiện tại: **v0.1.0 beta**, UI đã được làm lại theo phong cách
-> graphite + vàng cam, phẳng hoàn toàn (không gradient). Đã có Rust cue engine
-> có test, soạn show ngay trong app, phát audio/video/ảnh thật, output
-> fullscreen, remote điện thoại qua Wi-Fi, group/crossfade/ducking, lyrics +
-> lower-third, import CSV và xuất run-sheet PDF. Xem
-> [`docs/STATUS.md`](docs/STATUS.md).
+> Trạng thái hiện tại: **v0.2.0 beta**, UI đã được làm lại theo phong cách
+> graphite + vàng cam, phẳng hoàn toàn (không gradient), logo mới và giao diện
+> song ngữ Việt/Anh. Đã có Rust cue engine có test, soạn show ngay trong app,
+> phát audio/video/ảnh thật, output fullscreen, remote điện thoại qua Wi-Fi,
+> group/crossfade/ducking, lyrics + lower-third, import CSV và xuất run-sheet
+> PDF. Xem [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Tính năng đã có
 
@@ -52,6 +62,10 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
 - Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode;
   giao diện graphite + vàng cam, phẳng, animation mượt, không dùng gradient
+- **Song ngữ Việt/Anh** toàn bộ giao diện, gồm cả hộp thoại và thông báo; nút
+  đổi ngôn ngữ trên thanh công cụ, lựa chọn được lưu vào `settings.json`
+- Logo ActDeck mới áp dụng cho cửa sổ app, màn hình khởi động, About, README và
+  icon Windows/macOS/Android/iOS
 - Rust unit/integration test cho engine, storage, audio fade, media, remote
 
 ## Cài đặt & chạy
@@ -79,15 +93,15 @@ Bản phát hành (Setup.exe Windows, ZIP portable, macOS .app) được tạo t
 push tag `v*`; repo public nên Actions chạy miễn phí. Xem
 [`docs/RELEASE.md`](docs/RELEASE.md) để build/phát hành thủ công.
 
-### Tải v0.1.0
+### Tải v0.2.0
 
-Bản v0.1.0 đã phát hành tại
-[github.com/GnasValluk/ActDeck/releases/tag/v0.1.0](https://github.com/GnasValluk/ActDeck/releases/tag/v0.1.0).
+Bản v0.2.0 đã phát hành tại
+[github.com/GnasValluk/ActDeck/releases/tag/v0.2.0](https://github.com/GnasValluk/ActDeck/releases/tag/v0.2.0).
 Tải:
 
-- `ActDeck-Setup-0.1.0-x64.exe` — bản cài đặt cho Windows (khuyên dùng)
-- `ActDeck-Windows-x64-0.1.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
-- `SHA256SUMS-0.1.0.txt` — mã kiểm tra tải xuống
+- `ActDeck-Setup-0.2.0-x64.exe` — bản cài đặt cho Windows (khuyên dùng)
+- `ActDeck-Windows-x64-0.2.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
+- `SHA256SUMS-0.2.0.txt` — mã kiểm tra tải xuống
 
 Bản macOS chưa có trong release này vì GitHub Actions đang bị chặn billing;
 workflow đã sẵn sàng để tạo thêm `.app` (chưa ký/notarize) ở tag sau.

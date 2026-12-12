@@ -3,6 +3,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'src/app.dart';
+import 'src/i18n/app_locale.dart';
+import 'src/i18n/i18n.dart';
 import 'src/output/output_protocol.dart';
 import 'src/output/output_window.dart';
 import 'src/rust/frb_generated.dart';
@@ -11,6 +13,7 @@ import 'src/theme.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  await AppLocale.instance.load();
 
   // desktop_multi_window starts the child engine with
   // ["multi_window", windowId, windowArgument].
@@ -39,7 +42,7 @@ Future<void> _configureMainWindow() async {
     await windowManager.setMinimumSize(const Size(1024, 620));
     await windowManager.setTitle('ActDeck');
   } catch (error) {
-    debugPrint('ActDeck: không cấu hình được cửa sổ: $error');
+    debugPrint('ActDeck: could not configure the window: $error');
   }
 }
 
@@ -68,9 +71,12 @@ class _BootErrorApp extends StatelessWidget {
                     size: 46,
                   ),
                   const SizedBox(height: 18),
-                  const Text(
-                    'Không khởi động được Rust core',
-                    style: TextStyle(
+                  Text(
+                    tr(
+                      'Không khởi động được Rust core',
+                      'Could not start the Rust core',
+                    ),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 20,
                       fontWeight: FontWeight.w700,

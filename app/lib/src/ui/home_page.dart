@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../i18n/i18n.dart';
 import '../media/video_thumbnails.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
@@ -247,7 +248,10 @@ class _HomePageState extends State<HomePage> {
                       onTap: () => showPreflightDialog(context, _controller),
                       scale: 0.94,
                       child: Tooltip(
-                        message: 'Kiểm tra trước show (F9)',
+                        message: tr(
+                          'Kiểm tra trước show (F9)',
+                          'Preflight check (F9)',
+                        ),
                         child: Container(
                           width: 32,
                           height: 32,
@@ -267,7 +271,14 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '$cueCount cue · ${snapshot?.acts.length ?? 0} act',
+                      tr(
+                        '{cues} cue · {acts} act',
+                        '{cues} cues · {acts} acts',
+                         {
+                          'cues': cueCount,
+                          'acts': snapshot?.acts.length ?? 0,
+                        },
+                      ),
                       style: const TextStyle(
                         color: ActDeckTheme.faint,
                         fontSize: 10.5,
@@ -496,16 +507,17 @@ class _BootScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: 54,
+              height: 54,
               decoration: BoxDecoration(
-                color: ActDeckTheme.accent,
-                borderRadius: BorderRadius.circular(14),
+                color: ActDeckTheme.background,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: ActDeckTheme.border),
               ),
-              child: const Icon(
-                Icons.graphic_eq_rounded,
-                color: ActDeckTheme.onAccent,
-                size: 26,
+              clipBehavior: Clip.antiAlias,
+              child: Image.asset(
+                'assets/branding/actdeck-icon.png',
+                fit: BoxFit.cover,
               ),
             ),
             const SizedBox(height: 20),
@@ -515,9 +527,9 @@ class _BootScreen extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2.2),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Đang khởi động ActDeck…',
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 11.5),
+            Text(
+              tr('Đang khởi động ActDeck…', 'Starting ActDeck…'),
+              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 11.5),
             ),
           ],
         ),

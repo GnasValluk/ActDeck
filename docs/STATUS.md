@@ -1,6 +1,6 @@
 # Trạng thái dự án
 
-Cập nhật: v0.1.0 beta (graphite + amber-orange, không gradient).
+Cập nhật: v0.2.0 beta (logo mới, song ngữ Việt/Anh; graphite + amber-orange, không gradient).
 
 ## Đã xong
 
@@ -76,12 +76,18 @@ Cập nhật: v0.1.0 beta (graphite + amber-orange, không gradient).
       dialog pairing cảnh báo không mở cổng ra Internet
 - [x] Chốt phạm vi v0.1.0: bỏ qua ký/notarize macOS và đăng ký SmartScreen
 - [x] Version 0.1.0, workflow release không để lỗi macOS chặn bản Windows
+- [x] Logo ActDeck mới áp dụng cho app, boot screen, About, README và bộ icon
+      Windows/macOS/Android/iOS
+- [x] Giao diện song ngữ Việt/Anh toàn bộ UI, hộp thoại, thông báo và remote;
+      đổi ngôn ngữ trên thanh công cụ, lưu lựa chọn vào `settings.json`
+- [x] Version 0.2.0+2, README/CHANGELOG cập nhật cho bản phát hành mới
 
 ## Đang làm / mốc kế tiếp
 
 - [x] Push tag `v0.1.0`, đóng gói và phát hành Setup.exe + ZIP Windows thủ công
 - [x] Chuyển repo sang public — CI (Rust, Flutter, Windows build) chạy xanh,
       Actions miễn phí; tag tiếp theo tự tạo release kèm bản macOS
+- [x] Phát hành `v0.2.0` với logo mới và giao diện song ngữ Việt/Anh
 - [ ] Ký/notarize bản macOS và đăng ký SmartScreen khi có chứng chỉ (sau beta)
 
 ## Hạn chế đã biết

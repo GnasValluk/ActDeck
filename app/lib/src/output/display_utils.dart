@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 
+import '../i18n/i18n.dart';
+
 /// Order displays the same way in the operator and output windows so a saved
 /// index points at the same physical screen in both engines.
 List<Display> sortedDisplays(List<Display> displays) {
@@ -32,5 +34,5 @@ Display? pickDisplay(
 String displayLabel(Display display) {
   final width = display.size.width.round();
   final height = display.size.height.round();
-  return '${display.name ?? 'Màn hình'} · $width×$height';
+  return '${display.name ?? tr('Màn hình', 'Display')} · $width×$height';
 }

@@ -4,13 +4,13 @@
 ;   cd app
 ;   flutter build windows --release
 ;
-; Then compile this script (version optional, defaults to 0.1.0):
-;   ISCC /DMyAppVersion=0.1.0 packaging\windows\actdeck.iss
+; Then compile this script (version optional, defaults to 0.2.0):
+;   ISCC /DMyAppVersion=0.2.0 packaging\windows\actdeck.iss
 ;
 ; Output: app\build\installer\ActDeck-Setup-<version>-x64.exe
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.2.0"
 #endif
 
 #define MyAppName "ActDeck"

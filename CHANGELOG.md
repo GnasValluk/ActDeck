@@ -4,6 +4,28 @@ Mọi thay đổi đáng chú ý của ActDeck được ghi ở đây. Định d
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), phiên bản theo
 [SemVer](https://semver.org/lang/vi/).
 
+## [0.2.0] - 2026-12-12
+
+Bản cập nhật logo và song ngữ Việt/Anh. Ảnh logo gốc được dùng trực tiếp cho
+mọi bề mặt của dự án thay vì vẽ lại.
+
+### Thêm
+
+- Logo ActDeck mới (ba chevron gradient trên nền navy `#1E153A`) áp dụng cho
+  cửa sổ app, màn hình khởi động, hộp thoại About và README.
+- Bộ icon mới cho Windows (`.ico`), macOS, Android và iOS, sinh từ cùng một
+  ảnh logo 1024×1024.
+- Giao diện song ngữ Việt/Anh: toàn bộ chuỗi UI, hộp thoại, preflight, wizard,
+  remote và thông báo đều dịch được; chuyển ngôn ngữ ngay trên thanh công cụ.
+- Lựa chọn ngôn ngữ được lưu vào `settings.json` cạnh file session và tự áp
+  dụng ở lần mở sau; lần đầu chạy theo ngôn ngữ hệ điều hành.
+- Thêm `flutter_localizations` để định dạng ngày/giờ và widget chuẩn theo locale.
+
+### Thay đổi
+
+- Nâng phiên bản lên `0.2.0+2` (Rust core và metadata Windows cùng 0.2.0).
+- README có logo, phần giới thiệu tiếng Anh và hướng dẫn tải v0.2.0.
+
 ## [Chưa phát hành]
 
 ### Thay đổi
@@ -47,5 +69,6 @@ chuyển sang Apache-2.0 ngay sau bản phát hành.
 - GitHub Actions miễn phí từ khi repo chuyển public; release 0.1.0 được đóng gói
   thủ công trước thời điểm đó, các tag sau tự động qua workflow.
 
-[Chưa phát hành]: https://github.com/GnasValluk/ActDeck/compare/v0.1.0...HEAD
+[Chưa phát hành]: https://github.com/GnasValluk/ActDeck/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/GnasValluk/ActDeck/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GnasValluk/ActDeck/releases/tag/v0.1.0

@@ -4,6 +4,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 
+import '../i18n/app_locale.dart';
+import '../i18n/i18n.dart';
 import '../output/display_utils.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
@@ -53,17 +55,17 @@ class TopBar extends StatelessWidget {
               const SizedBox(width: 6),
               _ToolButton(
                 icon: Icons.folder_open_rounded,
-                tooltip: 'Mở show',
+                tooltip: tr('Mở show', 'Open show'),
                 onTap: () => _openShow(context),
               ),
               _ToolButton(
                 icon: Icons.save_rounded,
-                tooltip: 'Lưu show (Ctrl+S)',
+                tooltip: tr('Lưu show (Ctrl+S)', 'Save show (Ctrl+S)'),
                 onTap: () => _saveShow(context),
               ),
               _ToolButton(
                 icon: Icons.picture_as_pdf_rounded,
-                tooltip: 'Xuất run-sheet PDF',
+                tooltip: tr('Xuất run-sheet PDF', 'Export run-sheet PDF'),
                 onTap: () => _exportRunSheet(context),
               ),
               const _ToolDivider(),
@@ -73,8 +75,13 @@ class TopBar extends StatelessWidget {
                     : Icons.cast_connected_rounded,
                 label: compact
                     ? null
-                    : (output.isOpen ? 'Tắt output' : 'Output'),
-                tooltip: 'Bật/tắt cửa sổ trình chiếu (Ctrl+Shift+O)',
+                    : (output.isOpen
+                          ? tr('Tắt output', 'Output off')
+                          : 'Output'),
+                tooltip: tr(
+                  'Bật/tắt cửa sổ trình chiếu (Ctrl+Shift+O)',
+                  'Toggle the output window (Ctrl+Shift+O)',
+                ),
                 active: output.isOpen,
                 onTap: onToggleOutput,
               ),
@@ -89,8 +96,14 @@ class TopBar extends StatelessWidget {
               _ToolButton(
                 icon: Icons.phone_iphone_rounded,
                 tooltip: controller.remoteActive
-                    ? 'Remote đang bật · mở mã QR'
-                    : 'Remote điện thoại (Ctrl+Shift+R)',
+                    ? tr(
+                        'Remote đang bật · mở mã QR',
+                        'Remote is on · show pairing QR',
+                      )
+                    : tr(
+                        'Remote điện thoại (Ctrl+Shift+R)',
+                        'Phone remote (Ctrl+Shift+R)',
+                      ),
                 active: controller.remoteActive,
                 onTap: () => showRemoteDialog(context, controller),
               ),
@@ -100,9 +113,14 @@ class TopBar extends StatelessWidget {
                 onChanged: controller.setShowMode,
               ),
               const SizedBox(width: 4),
+              _LanguageMenu(),
+              const SizedBox(width: 4),
               _ToolButton(
                 icon: Icons.info_outline_rounded,
-                tooltip: 'Phiên bản ${controller.version}',
+                tooltip: tr(
+                  'Phiên bản ${controller.version}',
+                  'Version ${controller.version}',
+                ),
                 onTap: () => _showAbout(context),
               ),
             ],
@@ -120,7 +138,13 @@ class TopBar extends StatelessWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          ok ? 'Đã lưu show: $path' : (controller.error ?? 'Lưu thất bại'),
+          ok
+              ? tr(
+                  'Đã lưu show: {path}',
+                  'Show saved: {path}',
+                   {'path': path},
+                )
+              : (controller.error ?? tr('Lưu thất bại', 'Save failed')),
         ),
         backgroundColor: ok
             ? ActDeckTheme.successSurface
@@ -145,8 +169,13 @@ class TopBar extends StatelessWidget {
       SnackBar(
         content: Text(
           path == null
-              ? (controller.error ?? 'Xuất PDF thất bại')
-              : 'Đã xuất run-sheet: $path',
+              ? (controller.error ??
+                    tr('Xuất PDF thất bại', 'PDF export failed'))
+              : tr(
+                  'Đã xuất run-sheet: {path}',
+                  'Run-sheet exported: {path}',
+                   {'path': path},
+                ),
         ),
         backgroundColor: path == null
             ? ActDeckTheme.errorSurface
@@ -162,23 +191,26 @@ class TopBar extends StatelessWidget {
     final path = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Mở show'),
+        title: Text(tr('Mở show', 'Open show')),
         content: SizedBox(
           width: 520,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Nhập đường dẫn tới thư mục .actdeck (chứa show.json và media/).',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
+              Text(
+                tr(
+                  'Nhập đường dẫn tới thư mục .actdeck (chứa show.json và media/).',
+                  'Enter the path to a .actdeck folder (show.json and media/).',
+                ),
+                style: const TextStyle(color: ActDeckTheme.muted, fontSize: 12),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: textController,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Đường dẫn show package',
+                decoration: InputDecoration(
+                  labelText: tr('Đường dẫn show package', 'Show package path'),
                 ),
                 onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
               ),
@@ -188,12 +220,12 @@ class TopBar extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
+            child: Text(tr('Hủy', 'Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(textController.text),
-            child: const Text('Mở'),
+            child: Text(tr('Mở', 'Open')),
           ),
         ],
       ),
@@ -206,8 +238,12 @@ class TopBar extends StatelessWidget {
       SnackBar(
         content: Text(
           ok
-              ? 'Đã mở show: ${controller.snapshot?.showName ?? path}'
-              : (controller.error ?? 'Mở show thất bại'),
+              ? tr(
+                  'Đã mở show: {name}',
+                  'Show opened: {name}',
+                   {'name': controller.snapshot?.showName ?? path},
+                )
+              : (controller.error ?? tr('Mở show thất bại', 'Open failed')),
         ),
         backgroundColor: ok
             ? ActDeckTheme.successSurface
@@ -219,19 +255,45 @@ class TopBar extends StatelessWidget {
   void _showAbout(BuildContext context) {
     final audio = controller.snapshot;
     final audioLine = audio == null
-        ? 'Audio: đang khởi động…'
+        ? tr('Audio: đang khởi động…', 'Audio: starting…')
         : audio.audioAvailable
-        ? 'Audio: ${audio.audioDevice} · buffer ${audio.audioBufferMs.toStringAsFixed(0)} ms'
-              ' · GO ${audio.audioStartMs.toStringAsFixed(1)} ms'
-        : 'Audio: không có thiết bị (${audio.audioError ?? 'không rõ lỗi'})';
+        ? tr(
+            'Audio: {device} · buffer {buffer} ms · GO {go} ms',
+            'Audio: {device} · buffer {buffer} ms · GO {go} ms',
+             {
+              'device': audio.audioDevice,
+              'buffer': audio.audioBufferMs.toStringAsFixed(0),
+              'go': audio.audioStartMs.toStringAsFixed(1),
+            },
+          )
+        : tr(
+            'Audio: không có thiết bị ({error})',
+            'Audio: no device ({error})',
+             {
+              'error': audio.audioError ?? tr('không rõ lỗi', 'unknown error'),
+            },
+          );
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('ActDeck'),
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/branding/actdeck-icon.png',
+                width: 30,
+                height: 30,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text('ActDeck'),
+          ],
+        ),
         content: Text(
           '${controller.version}\n\n'
-          'Soundboard + cue list + màn hình trình chiếu.\n'
-          'Rust core · Flutter UI · Offline-first.\n\n'
+          '${tr('Soundboard + cue list + màn hình trình chiếu.', 'Soundboard + cue list + output screen.')}\n'
+          '${tr('Rust core · Flutter UI · Offline-first.', 'Rust core · Flutter UI · Offline-first.')}\n\n'
           '$audioLine\n\n'
           'Repo: github.com/GnasValluk/ActDeck',
           style: const TextStyle(height: 1.6),
@@ -239,7 +301,7 @@ class TopBar extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Đóng'),
+            child: Text(tr('Đóng', 'Close')),
           ),
         ],
       ),
@@ -261,7 +323,6 @@ class _Brand extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: ActDeckTheme.accent,
             borderRadius: BorderRadius.circular(10),
             boxShadow: [
               BoxShadow(
@@ -271,10 +332,15 @@ class _Brand extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(
-            Icons.graphic_eq_rounded,
-            color: ActDeckTheme.onAccent,
-            size: 20,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              'assets/branding/actdeck-icon.png',
+              width: 34,
+              height: 34,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            ),
           ),
         ),
         const SizedBox(width: 11),
@@ -302,9 +368,12 @@ class _Brand extends StatelessWidget {
                 builder: (context, hovered) => GestureDetector(
                   onTap: controller.showMode ? null : () => _rename(context),
                   child: Tooltip(
-                    message: controller.showMode ? '' : 'Bấm để đổi tên show',
+                    message: controller.showMode
+                        ? ''
+                        : tr('Bấm để đổi tên show', 'Click to rename the show'),
                     child: Text(
-                      controller.snapshot?.showName ?? 'Đang khởi động…',
+                      controller.snapshot?.showName ??
+                          tr('Đang khởi động…', 'Starting…'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -328,11 +397,13 @@ class _Brand extends StatelessWidget {
   Future<void> _rename(BuildContext context) async {
     final name = await promptText(
       context,
-      title: 'Đổi tên show',
-      label: 'Tên show',
+      title: tr('Đổi tên show', 'Rename show'),
+      label: tr('Tên show', 'Show name'),
       initial: controller.snapshot?.showName ?? '',
-      description:
-          'Chỉ đổi tên hiển thị. Thư mục show trên máy vẫn giữ nguyên.',
+      description: tr(
+        'Chỉ đổi tên hiển thị. Thư mục show trên máy vẫn giữ nguyên.',
+        'Only the display name changes. The show folder stays the same.',
+      ),
     );
     if (name == null || name.trim().isEmpty) return;
     await controller.renameShow(name.trim());
@@ -360,10 +431,10 @@ class _AudioStatus extends StatelessWidget {
     final label = panic
         ? 'PANIC'
         : busy
-        ? 'ĐANG XỬ LÝ'
+        ? tr('ĐANG XỬ LÝ', 'WORKING')
         : ready
-        ? 'AUDIO SẴN SÀNG'
-        : 'KHÔNG CÓ AUDIO';
+        ? tr('AUDIO SẴN SÀNG', 'AUDIO READY')
+        : tr('KHÔNG CÓ AUDIO', 'NO AUDIO');
     final icon = panic
         ? Icons.warning_amber_rounded
         : busy
@@ -389,7 +460,7 @@ class _NewShowMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<String>(
-      tooltip: 'Tạo show mới',
+      tooltip: tr('Tạo show mới', 'New show'),
       offset: const Offset(0, 46),
       onSelected: (value) {
         if (value == 'quick') {
@@ -398,21 +469,27 @@ class _NewShowMenu extends StatelessWidget {
           showNewShowDialog(context, controller);
         }
       },
-      itemBuilder: (context) => const [
+      itemBuilder: (context) => [
         PopupMenuItem(
           value: 'empty',
           child: _NewShowOption(
             icon: Icons.add_box_outlined,
-            title: 'Show trống',
-            subtitle: 'Bắt đầu với một act rỗng',
+            title: tr('Show trống', 'Empty show'),
+            subtitle: tr(
+              'Bắt đầu với một act rỗng',
+              'Start with one empty act',
+            ),
           ),
         ),
         PopupMenuItem(
           value: 'quick',
           child: _NewShowOption(
             icon: Icons.auto_awesome_motion_rounded,
-            title: 'Tạo nhanh từ thư mục',
-            subtitle: 'Quét cả thư mục media thành cue list',
+            title: tr('Tạo nhanh từ thư mục', 'Quick show from a folder'),
+            subtitle: tr(
+              'Quét cả thư mục media thành cue list',
+              'Scan a media folder into a cue list',
+            ),
           ),
         ),
       ],
@@ -444,9 +521,9 @@ class _NewShowMenu extends StatelessWidget {
               ),
               if (!compact) ...[
                 const SizedBox(width: 6),
-                const Text(
-                  'Mới',
-                  style: TextStyle(
+                Text(
+                  tr('Mới', 'New'),
+                  style: const TextStyle(
                     color: ActDeckTheme.accentBright,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -525,13 +602,13 @@ class _ModeSwitch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _ModeOption(
-            label: 'Edit',
+            label: tr('Dựng', 'Edit'),
             icon: Icons.edit_rounded,
             selected: !showMode,
             onTap: () => onChanged(false),
           ),
           _ModeOption(
-            label: 'Show',
+            label: tr('Diễn', 'Show'),
             icon: Icons.play_circle_outline_rounded,
             selected: showMode,
             onTap: () => onChanged(true),
@@ -598,6 +675,80 @@ class _ModeOption extends StatelessWidget {
   }
 }
 
+class _LanguageMenu extends StatelessWidget {
+  const _LanguageMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final current = AppLocale.instance.language;
+    return PopupMenuButton<AppLanguage>(
+      tooltip: tr('Ngôn ngữ / Language', 'Language / Ngôn ngữ'),
+      offset: const Offset(0, 46),
+      onSelected: (language) => AppLocale.instance.setLanguage(language),
+      itemBuilder: (context) => [
+        for (final language in AppLanguage.values)
+          PopupMenuItem<AppLanguage>(
+            value: language,
+            child: Row(
+              children: [
+                Icon(
+                  language == current
+                      ? Icons.check_circle_rounded
+                      : Icons.translate_rounded,
+                  size: 16,
+                  color: language == current
+                      ? ActDeckTheme.accent
+                      : ActDeckTheme.muted,
+                ),
+                const SizedBox(width: 10),
+                Text(language.nativeName),
+                const SizedBox(width: 6),
+                Text(
+                  language.code.toUpperCase(),
+                  style: const TextStyle(
+                    color: ActDeckTheme.faint,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: HoverBuilder(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: ActDeckTheme.fast,
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          decoration: BoxDecoration(
+            color: hovered ? ActDeckTheme.surfaceHigh : Colors.transparent,
+            borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.translate_rounded,
+                size: 16,
+                color: hovered ? ActDeckTheme.text : ActDeckTheme.muted,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                current.code.toUpperCase(),
+                style: TextStyle(
+                  color: hovered ? ActDeckTheme.text : ActDeckTheme.muted,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Picks the display the fullscreen output opens on. Displays are listed in the
 /// same sorted order the output window uses, so the saved index is stable.
 class _DisplayMenu extends StatefulWidget {
@@ -632,7 +783,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     try {
       displays = sortedDisplays(await screenRetriever.getAllDisplays());
     } catch (error) {
-      debugPrint('ActDeck: không lấy được danh sách màn hình: $error');
+      debugPrint('ActDeck: could not read the display list: $error');
       displays = const [];
     }
     if (!mounted) return;
@@ -661,11 +812,15 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         ? _displays[index]
         : null;
     final label = _loading
-        ? 'Màn hình…'
-        : (current == null ? 'Màn hình' : 'MH ${index + 1}');
+        ? tr('Màn hình…', 'Displays…')
+        : (current == null
+              ? tr('Màn hình', 'Display')
+              : tr('MH {n}', 'DSP {n}',  {'n': index + 1}));
 
     return PopupMenuButton<int>(
-      tooltip: current == null ? 'Chọn màn hình output' : displayLabel(current),
+      tooltip: current == null
+          ? tr('Chọn màn hình output', 'Choose output display')
+          : displayLabel(current),
       enabled: !_loading && _displays.isNotEmpty,
       onSelected: (value) {
         final display = _displays[value];
@@ -691,7 +846,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Màn hình ${i + 1}',
+                        tr('Màn hình {n}', 'Display {n}',  {'n': i + 1}),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

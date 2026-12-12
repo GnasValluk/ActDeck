@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -94,15 +95,27 @@ PreflightReport buildPreflight(
           items.add(
             PreflightItem(
               level: PreflightLevel.error,
-              title: 'Cue thiếu media: ${cue.name}',
-              detail: '${cue.kindLabel} · mở Inspector để thêm file',
+              title: tr(
+                'Cue thiếu media: {name}',
+                'Cue is missing media: {name}',
+                 {'name': cue.name},
+              ),
+              detail: tr(
+                '{kind} · mở Inspector để thêm file',
+                '{kind} · open the Inspector to add a file',
+                 {'kind': cue.kindLabel},
+              ),
             ),
           );
         } else if (!exists(path)) {
           items.add(
             PreflightItem(
               level: PreflightLevel.error,
-              title: 'Thiếu file: ${cue.name}',
+              title: tr(
+                'Thiếu file: {name}',
+                'Missing file: {name}',
+                 {'name': cue.name},
+              ),
               detail: cue.media ?? path,
             ),
           );
@@ -114,8 +127,15 @@ PreflightReport buildPreflight(
         items.add(
           PreflightItem(
             level: PreflightLevel.warning,
-            title: 'Chưa biết thời lượng: ${cue.name}',
-            detail: 'Cue sẽ không tự dừng đúng lúc; thử mở lại file',
+            title: tr(
+              'Chưa biết thời lượng: {name}',
+              'Unknown duration: {name}',
+               {'name': cue.name},
+            ),
+            detail: tr(
+              'Cue sẽ không tự dừng đúng lúc; thử mở lại file',
+              'The cue may not stop on time; try reopening the file',
+            ),
           ),
         );
       }
@@ -124,8 +144,15 @@ PreflightReport buildPreflight(
         items.add(
           PreflightItem(
             level: PreflightLevel.warning,
-            title: 'Cue chữ đang trống: ${cue.name}',
-            detail: 'Sẽ chiếu màn hình trống khi chạy cue này',
+            title: tr(
+              'Cue chữ đang trống: {name}',
+              'Text cue is empty: {name}',
+               {'name': cue.name},
+            ),
+            detail: tr(
+              'Sẽ chiếu màn hình trống khi chạy cue này',
+              'A blank screen will be shown while this cue runs',
+            ),
           ),
         );
       }
@@ -139,10 +166,13 @@ PreflightReport buildPreflight(
   if (cueCount == 0) {
     items.insert(
       0,
-      const PreflightItem(
+      PreflightItem(
         level: PreflightLevel.warning,
-        title: 'Show chưa có cue nào',
-        detail: 'Kéo media vào cue list hoặc thêm act mới trước khi chạy',
+        title: tr('Show chưa có cue nào', 'The show has no cues'),
+        detail: tr(
+          'Kéo media vào cue list hoặc thêm act mới trước khi chạy',
+          'Drag media into the cue list or add an act before running',
+        ),
       ),
     );
   }
@@ -152,9 +182,9 @@ PreflightReport buildPreflight(
       0,
       PreflightItem(
         level: PreflightLevel.error,
-        title: 'Không có thiết bị âm thanh',
+        title: tr('Không có thiết bị âm thanh', 'No audio device'),
         detail:
-            '${silentAudio.length} cue audio sẽ không phát được'
+            '${trPlural(silentAudio.length, vi: '{n} cue audio sẽ không phát được', enOne: '1 audio cue will be silent', enMany: '{n} audio cues will be silent')}'
             '${snapshot.audioError == null ? '' : ' · ${snapshot.audioError}'}',
       ),
     );
@@ -165,7 +195,11 @@ PreflightReport buildPreflight(
     items.add(
       PreflightItem(
         level: PreflightLevel.warning,
-        title: 'Phím tắt $hotkey bị trùng',
+        title: tr(
+          'Phím tắt {key} bị trùng',
+          'Hotkey {key} is duplicated',
+           {'key': hotkey},
+        ),
         detail: names.join(' · '),
       ),
     );
@@ -174,10 +208,13 @@ PreflightReport buildPreflight(
   final screens = snapshot.outputs.screens;
   if (visualCues > 0 && screens.isEmpty) {
     items.add(
-      const PreflightItem(
+      PreflightItem(
         level: PreflightLevel.warning,
-        title: 'Chưa chọn màn hình output',
-        detail: 'Hình/video/chữ sẽ không hiện ra projector cho tới khi chọn',
+        title: tr('Chưa chọn màn hình output', 'No output display selected'),
+        detail: tr(
+          'Hình/video/chữ sẽ không hiện ra projector cho tới khi chọn',
+          'Images/video/text will not reach the projector until you pick one',
+        ),
       ),
     );
   }
@@ -188,8 +225,14 @@ PreflightReport buildPreflight(
       items.add(
         PreflightItem(
           level: PreflightLevel.warning,
-          title: 'Màn hình output đã lưu không còn kết nối',
-          detail: 'Cắm lại màn hình hoặc chọn màn hình khác trên thanh công cụ',
+          title: tr(
+            'Màn hình output đã lưu không còn kết nối',
+            'The saved output display is no longer connected',
+          ),
+          detail: tr(
+            'Cắm lại màn hình hoặc chọn màn hình khác trên thanh công cụ',
+            'Reconnect the display or pick another one from the toolbar',
+          ),
         ),
       );
     }
@@ -272,7 +315,7 @@ class _PreflightDialogState extends State<_PreflightDialog> {
       final displays = await screenRetriever.getAllDisplays();
       displayIds = {for (final display in displays) display.id};
     } on Object catch (error) {
-      debugPrint('ActDeck: preflight không lấy được màn hình: $error');
+      debugPrint('ActDeck: preflight could not read the display list: $error');
     }
     if (!mounted) return;
     final snapshot = widget.controller.snapshot;
@@ -293,7 +336,7 @@ class _PreflightDialogState extends State<_PreflightDialog> {
         ? test.device
         : (snapshot?.audioDevice.isNotEmpty ?? false)
         ? snapshot!.audioDevice
-        : 'Chưa có thiết bị';
+        : tr('Chưa có thiết bị', 'No device yet');
     final ok = test?.ok ?? available;
     final color = ok ? ActDeckTheme.green : ActDeckTheme.red;
     final estimated = test == null
@@ -326,9 +369,9 @@ class _PreflightDialogState extends State<_PreflightDialog> {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'Âm thanh',
-                      style: TextStyle(
+                    Text(
+                      tr('Âm thanh', 'Audio'),
+                      style: const TextStyle(
                         color: ActDeckTheme.text,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -359,7 +402,10 @@ class _PreflightDialogState extends State<_PreflightDialog> {
                 const SizedBox(height: 2),
                 Text(
                   test?.message ??
-                      'Phát thử 440 Hz để kiểm tra loa/interface và độ trễ.',
+                      tr(
+                        'Phát thử 440 Hz để kiểm tra loa/interface và độ trễ.',
+                        'Play a 440 Hz test tone to check speakers/interface and latency.',
+                      ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -384,7 +430,11 @@ class _PreflightDialogState extends State<_PreflightDialog> {
                     ),
                   )
                 : const Icon(Icons.play_arrow_rounded, size: 16),
-            label: Text(_testing ? 'Đang phát…' : 'Phát thử'),
+            label: Text(
+              _testing
+                  ? tr('Đang phát…', 'Playing…')
+                  : tr('Phát thử', 'Test tone'),
+            ),
             style: OutlinedButton.styleFrom(
               foregroundColor: ActDeckTheme.accentBright,
               side: BorderSide(
@@ -415,7 +465,7 @@ class _PreflightDialogState extends State<_PreflightDialog> {
             size: 21,
           ),
           const SizedBox(width: 10),
-          const Text('Kiểm tra trước show'),
+          Text(tr('Kiểm tra trước show', 'Preflight check')),
           const Spacer(),
           if (!_loading && report != null) _StatusChip(report: report),
         ],
@@ -433,9 +483,9 @@ class _PreflightDialogState extends State<_PreflightDialog> {
                 ),
               )
             : report == null
-            ? const Text(
-                'Chưa có show để kiểm tra.',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
+            ? Text(
+                tr('Chưa có show để kiểm tra.', 'There is no show to check.'),
+                style: const TextStyle(color: ActDeckTheme.muted, fontSize: 12),
               )
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 420),
@@ -452,10 +502,12 @@ class _PreflightDialogState extends State<_PreflightDialog> {
                         for (final item in report.items) _ItemTile(item: item),
                       if (_displayIds == null) ...[
                         const SizedBox(height: 10),
-                        const Text(
-                          'Không đọc được danh sách màn hình; bỏ qua kiểm tra '
-                          'monitor.',
-                          style: TextStyle(
+                        Text(
+                          tr(
+                            'Không đọc được danh sách màn hình; bỏ qua kiểm tra monitor.',
+                            'Could not read the display list; skipping monitor checks.',
+                          ),
+                          style: const TextStyle(
                             color: ActDeckTheme.muted,
                             fontSize: 10.5,
                           ),
@@ -470,11 +522,11 @@ class _PreflightDialogState extends State<_PreflightDialog> {
         TextButton.icon(
           onPressed: _loading ? null : _run,
           icon: const Icon(Icons.refresh_rounded, size: 16),
-          label: const Text('Kiểm tra lại'),
+          label: Text(tr('Kiểm tra lại', 'Check again')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Đóng'),
+          child: Text(tr('Đóng', 'Close')),
         ),
       ],
     );
@@ -494,8 +546,18 @@ class _StatusChip extends StatelessWidget {
         ? ActDeckTheme.red
         : (warnings > 0 ? ActDeckTheme.yellow : ActDeckTheme.green);
     final label = errors > 0
-        ? '$errors lỗi · $warnings cảnh báo'
-        : (warnings > 0 ? '$warnings cảnh báo' : 'SẴN SÀNG');
+        ? tr(
+            '{errors} lỗi · {warnings} cảnh báo',
+            '{errors} errors · {warnings} warnings',
+             {'errors': errors, 'warnings': warnings},
+          )
+        : (warnings > 0
+              ? tr(
+                  '{warnings} cảnh báo',
+                  '{warnings} warnings',
+                   {'warnings': warnings},
+                )
+              : tr('SẴN SÀNG', 'READY'));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
@@ -536,10 +598,13 @@ class _SummaryCard extends StatelessWidget {
           _Metric(value: '${report.actCount}', label: 'act'),
           _Metric(value: '${report.cueCount}', label: 'cue'),
           _Metric(value: '${report.audioCueCount}', label: 'audio'),
-          _Metric(value: '${report.visualCueCount}', label: 'hình'),
+          _Metric(
+            value: '${report.visualCueCount}',
+            label: tr('hình', 'visual'),
+          ),
           _Metric(
             value: formatDuration(report.totalDurationSecs),
-            label: 'thời lượng',
+            label: tr('thời lượng', 'duration'),
           ),
         ],
       ),
@@ -589,14 +654,21 @@ class _AllClear extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: ActDeckTheme.green.withValues(alpha: 0.35)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.verified_rounded, color: ActDeckTheme.green, size: 20),
-          SizedBox(width: 10),
+          const Icon(
+            Icons.verified_rounded,
+            color: ActDeckTheme.green,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Không phát hiện vấn đề. Sẵn sàng chạy show.',
-              style: TextStyle(
+              tr(
+                'Không phát hiện vấn đề. Sẵn sàng chạy show.',
+                'No problems found. Ready to run the show.',
+              ),
+              style: const TextStyle(
                 color: ActDeckTheme.text,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

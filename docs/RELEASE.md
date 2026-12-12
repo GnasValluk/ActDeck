@@ -6,8 +6,8 @@ Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) ch�
 push tag `v*` (hoặc bấm **Run workflow** để chỉ build thử, không tạo release).
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 Kết quả trên trang Release:
@@ -45,11 +45,11 @@ flutter build windows --release
 
 # Cần Inno Setup 6: https://jrsoftware.org/isinfo.php
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=0.1.0 `
+  /DMyAppVersion=0.2.0 `
   ..\packaging\windows\actdeck.iss
 ```
 
-Kết quả: `app/build/installer/ActDeck-Setup-0.1.0-x64.exe`.
+Kết quả: `app/build/installer/ActDeck-Setup-0.2.0-x64.exe`.
 
 Nếu chỉ cần bản portable, nén `app/build/windows/x64/runner/Release/` thành zip.
 

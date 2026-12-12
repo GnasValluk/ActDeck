@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -16,7 +17,9 @@ class TransportBar extends StatelessWidget {
     final playing = controller.stageCue;
     final next = controller.selectedCue;
     final time = playing?.remainingSecs ?? next?.durationSecs ?? 0;
-    final timeLabel = playing != null ? 'CÒN LẠI' : 'CUE KẾ';
+    final timeLabel = playing != null
+        ? tr('CÒN LẠI', 'REMAINING')
+        : tr('CUE KẾ', 'NEXT CUE');
     final progress = playing == null || playing.durationSecs <= 0
         ? 0.0
         : playing.elapsedSecs / playing.durationSecs;
@@ -58,7 +61,7 @@ class TransportBar extends StatelessWidget {
                       children: [
                         _RoundButton(
                           icon: Icons.skip_previous_rounded,
-                          tooltip: 'Cue trước (←)',
+                          tooltip: tr('Cue trước (←)', 'Previous cue (←)'),
                           onTap: controller.previous,
                         ),
                         const SizedBox(width: 14),
@@ -66,7 +69,7 @@ class TransportBar extends StatelessWidget {
                         const SizedBox(width: 14),
                         _RoundButton(
                           icon: Icons.skip_next_rounded,
-                          tooltip: 'Cue tiếp theo (→)',
+                          tooltip: tr('Cue tiếp theo (→)', 'Next cue (→)'),
                           onTap: controller.next,
                         ),
                       ],
@@ -111,7 +114,9 @@ class _NowPlaying extends StatelessWidget {
     final live = playing != null;
     final subtitle = live
         ? playing!.name
-        : (next != null ? 'Tiếp: ${next!.name}' : 'Hết danh sách');
+        : (next != null
+              ? tr('Tiếp: {name}', 'Next: {name}',  {'name': next!.name})
+              : tr('Hết danh sách', 'End of list'));
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,7 +172,8 @@ class _GoButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locked = controller.panicActive;
-    final nextName = controller.selectedCue?.name ?? 'Hết danh sách';
+    final nextName =
+        controller.selectedCue?.name ?? tr('Hết danh sách', 'End of list');
     final color = locked ? ActDeckTheme.red : ActDeckTheme.accent;
     final foreground = locked ? Colors.white : ActDeckTheme.onAccent;
     return Column(
@@ -296,7 +302,10 @@ class _PanicButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = controller.panicActive;
     return Tooltip(
-      message: 'Dừng tất cả ngay lập tức (Esc)',
+      message: tr(
+        'Dừng tất cả ngay lập tức (Esc)',
+        'Stop everything immediately (Esc)',
+      ),
       child: PressScale(
         onTap: controller.panic,
         scale: 0.96,

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../state/engine_controller.dart';
 import '../theme.dart';
 import 'edit_dialogs.dart';
@@ -114,8 +115,13 @@ Future<void> importMediaPaths(
   final files = expandMediaPaths(paths);
   if (files.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Không tìm thấy file media nào trong nội dung được thả'),
+      SnackBar(
+        content: Text(
+          tr(
+            'Không tìm thấy file media nào trong nội dung được thả',
+            'No media files found in what was dropped',
+          ),
+        ),
         backgroundColor: ActDeckTheme.errorSurface,
       ),
     );
@@ -141,13 +147,25 @@ Future<void> importMediaPaths(
   final buffer = StringBuffer();
   if (error != null) {
     buffer.write(error);
-  } else if (added == 1) {
-    buffer.write('Đã thêm 1 media vào show');
   } else {
-    buffer.write('Đã thêm $added media vào show');
+    buffer.write(
+      trPlural(
+        added,
+        vi: 'Đã thêm {n} media vào show',
+        enOne: 'Added 1 media file to the show',
+        enMany: 'Added {n} media files to the show',
+      ),
+    );
   }
   if (error == null && skipped > 0) {
-    buffer.write(' · bỏ qua $skipped file');
+    buffer.write(
+      trPlural(
+        skipped,
+        vi: ' · bỏ qua {n} file',
+        enOne: ' · skipped 1 file',
+        enMany: ' · skipped {n} files',
+      ),
+    );
   }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(

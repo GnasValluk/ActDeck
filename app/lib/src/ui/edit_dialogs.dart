@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../state/engine_controller.dart';
 import '../theme.dart';
 
@@ -50,11 +51,11 @@ Future<String?> promptText(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-          child: const Text('Đồng ý'),
+          child: Text(tr('Đồng ý', 'OK')),
         ),
       ],
     ),
@@ -68,7 +69,7 @@ Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'Xóa',
+  String? confirmLabel,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -86,7 +87,7 @@ Future<bool> confirmAction(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -94,7 +95,7 @@ Future<bool> confirmAction(
             backgroundColor: ActDeckTheme.red,
             foregroundColor: Colors.white,
           ),
-          child: Text(confirmLabel),
+          child: Text(confirmLabel ?? tr('Xóa', 'Delete')),
         ),
       ],
     ),
@@ -107,7 +108,9 @@ Future<bool> showNewShowDialog(
   BuildContext context,
   EngineController controller,
 ) async {
-  final nameController = TextEditingController(text: 'Show mới');
+  final nameController = TextEditingController(
+    text: tr('Show mới', 'New show'),
+  );
   final pathController = TextEditingController();
   var autoPath = '';
   void syncPath() {
@@ -125,18 +128,23 @@ Future<bool> showNewShowDialog(
     context: context,
     builder: (dialogContext) => AlertDialog(
       backgroundColor: ActDeckTheme.surface,
-      title: const Text('Show mới'),
+      title: Text(tr('Show mới', 'New show')),
       content: SizedBox(
         width: 520,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Tạo một show trống để bắt đầu xếp cue. Media thêm vào sau sẽ '
-              'được copy vào thư mục show, nên copy cả thư mục sang máy khác '
-              'vẫn chạy được.',
-              style: TextStyle(
+            Text(
+              tr(
+                'Tạo một show trống để bắt đầu xếp cue. Media thêm vào sau sẽ '
+                    'được copy vào thư mục show, nên copy cả thư mục sang máy khác '
+                    'vẫn chạy được.',
+                'Create an empty show to start adding cues. Media added later is '
+                    'copied into the show folder, so the whole folder keeps working '
+                    'on another machine.',
+              ),
+              style: const TextStyle(
                 color: ActDeckTheme.muted,
                 fontSize: 12,
                 height: 1.5,
@@ -146,7 +154,9 @@ Future<bool> showNewShowDialog(
             TextField(
               controller: nameController,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Tên show'),
+              decoration: InputDecoration(
+                labelText: tr('Tên show', 'Show name'),
+              ),
               onSubmitted: (_) => Navigator.of(
                 dialogContext,
               ).pop((nameController.text, pathController.text)),
@@ -154,9 +164,12 @@ Future<bool> showNewShowDialog(
             const SizedBox(height: 12),
             TextField(
               controller: pathController,
-              decoration: const InputDecoration(
-                labelText: 'Thư mục .actdeck',
-                helperText: 'Đổi nếu muốn lưu ở nơi khác.',
+              decoration: InputDecoration(
+                labelText: tr('Thư mục .actdeck', '.actdeck folder'),
+                helperText: tr(
+                  'Đổi nếu muốn lưu ở nơi khác.',
+                  'Change it to save somewhere else.',
+                ),
               ),
               onSubmitted: (_) => Navigator.of(
                 dialogContext,
@@ -168,13 +181,13 @@ Future<bool> showNewShowDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Hủy'),
+          child: Text(tr('Hủy', 'Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(
             dialogContext,
           ).pop((nameController.text, pathController.text)),
-          child: const Text('Tạo show'),
+          child: Text(tr('Tạo show', 'Create show')),
         ),
       ],
     ),
@@ -194,8 +207,13 @@ Future<bool> showNewShowDialog(
     SnackBar(
       content: Text(
         ok
-            ? 'Đã tạo show: ${controller.snapshot?.showName ?? trimmedPath}'
-            : (controller.error ?? 'Không tạo được show'),
+            ? tr(
+                'Đã tạo show: {name}',
+                'Show created: {name}',
+                 {'name': controller.snapshot?.showName ?? trimmedPath},
+              )
+            : (controller.error ??
+                  tr('Không tạo được show', 'Could not create the show')),
       ),
       backgroundColor: ok
           ? ActDeckTheme.successSurface

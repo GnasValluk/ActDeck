@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
@@ -29,7 +30,7 @@ class InspectorPanel extends StatelessWidget {
                 if (cue != null)
                   StatusPill(
                     label: cue.isNext
-                        ? 'SẴN SÀNG'
+                        ? tr('SẴN SÀNG', 'READY')
                         : cue.stateLabel.toUpperCase(),
                     color: cue.isNext
                         ? ActDeckTheme.accent
@@ -236,10 +237,12 @@ class _CueInspectorState extends State<_CueInspector> {
   Future<void> _delete() async {
     final confirmed = await confirmAction(
       context,
-      title: 'Xóa cue?',
-      message:
-          'Xóa "${widget.cue.name}" khỏi show. Media trong thư mục show vẫn '
-          'được giữ lại.',
+      title: tr('Xóa cue?', 'Delete cue?'),
+      message: tr(
+        'Xóa "{name}" khỏi show. Media trong thư mục show vẫn được giữ lại.',
+        'Remove "{name}" from the show. Media in the show folder is kept.',
+         {'name': widget.cue.name},
+      ),
     );
     if (!confirmed) return;
     await widget.controller.deleteCue(widget.cue.id);
@@ -296,23 +299,29 @@ class _CueInspectorState extends State<_CueInspector> {
           ],
         ),
         const SizedBox(height: 16),
-        const SectionLabel('THUỘC TÍNH'),
+        SectionLabel(tr('THUỘC TÍNH', 'PROPERTIES')),
         const SizedBox(height: 8),
-        _InfoRow(label: 'Thời lượng', value: formatDuration(cue.durationSecs)),
-        _InfoRow(label: 'Còn lại', value: formatDuration(cue.remainingSecs)),
+        _InfoRow(
+          label: tr('Thời lượng', 'Duration'),
+          value: formatDuration(cue.durationSecs),
+        ),
+        _InfoRow(
+          label: tr('Còn lại', 'Remaining'),
+          value: formatDuration(cue.remainingSecs),
+        ),
         _InfoRow(label: 'Trigger', value: cue.triggerLabel),
         _InfoRow(label: 'Media', value: mediaName(cue.media)),
         if (cue.kind == 'group')
           _InfoRow(
-            label: 'Thành viên',
+            label: tr('Thành viên', 'Members'),
             value: cue.groupNames.isEmpty ? '—' : cue.groupNames.join(', '),
           ),
         const SizedBox(height: 14),
-        const SectionLabel('CHỈNH SỬA'),
+        SectionLabel(tr('CHỈNH SỬA', 'EDIT')),
         const SizedBox(height: 9),
         _field(
           _name,
-          label: 'Tên cue',
+          label: tr('Tên cue', 'Cue name'),
           enabled: editable,
           onSubmitted: (_) => _apply(),
         ),
@@ -320,7 +329,7 @@ class _CueInspectorState extends State<_CueInspector> {
           const SizedBox(height: 10),
           _field(
             _duration,
-            label: 'Thời lượng (s)',
+            label: tr('Thời lượng (s)', 'Duration (s)'),
             enabled: editable,
             keyboardType: TextInputType.number,
             onSubmitted: (_) => _apply(),
@@ -359,7 +368,7 @@ class _CueInspectorState extends State<_CueInspector> {
               Expanded(
                 child: _field(
                   _start,
-                  label: 'Bắt đầu (s)',
+                  label: tr('Bắt đầu (s)', 'Start (s)'),
                   enabled: editable,
                   keyboardType: TextInputType.number,
                   onSubmitted: (_) => _apply(),
@@ -369,8 +378,8 @@ class _CueInspectorState extends State<_CueInspector> {
               Expanded(
                 child: _field(
                   _end,
-                  label: 'Kết thúc (s)',
-                  hint: 'Trống = hết',
+                  label: tr('Kết thúc (s)', 'End (s)'),
+                  hint: tr('Trống = hết', 'Empty = end'),
                   enabled: editable,
                   keyboardType: TextInputType.number,
                   onSubmitted: (_) => _apply(),
@@ -383,11 +392,14 @@ class _CueInspectorState extends State<_CueInspector> {
           const SizedBox(height: 12),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 74,
                 child: Text(
-                  'Âm lượng',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                  tr('Âm lượng', 'Volume'),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 10.5,
+                  ),
                 ),
               ),
               Expanded(
@@ -425,11 +437,14 @@ class _CueInspectorState extends State<_CueInspector> {
           ),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 74,
                 child: Text(
-                  'Lặp lại',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                  tr('Lặp lại', 'Loop'),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 10.5,
+                  ),
                 ),
               ),
               Switch(
@@ -494,11 +509,14 @@ class _CueInspectorState extends State<_CueInspector> {
           const SizedBox(height: 4),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 74,
                 child: Text(
-                  'Ducking',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                  tr('Ducking', 'Ducking'),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 10.5,
+                  ),
                 ),
               ),
               Switch(
@@ -510,10 +528,16 @@ class _CueInspectorState extends State<_CueInspector> {
                       }
                     : null,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Hạ nhạc nền khi cue này chạy',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 9.5),
+                  tr(
+                    'Hạ nhạc nền khi cue này chạy',
+                    'Lower background music while this cue plays',
+                  ),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 9.5,
+                  ),
                 ),
               ),
             ],
@@ -521,11 +545,14 @@ class _CueInspectorState extends State<_CueInspector> {
           if (_duckOthers)
             Row(
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 74,
                   child: Text(
-                    'Mức hạ',
-                    style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                    tr('Mức hạ', 'Duck level'),
+                    style: const TextStyle(
+                      color: ActDeckTheme.muted,
+                      fontSize: 10.5,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -564,11 +591,14 @@ class _CueInspectorState extends State<_CueInspector> {
         ],
         Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 74,
               child: Text(
-                'Phím tắt',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                tr('Phím tắt', 'Hotkey'),
+                style: const TextStyle(
+                  color: ActDeckTheme.muted,
+                  fontSize: 10.5,
+                ),
               ),
             ),
             Expanded(
@@ -586,9 +616,9 @@ class _CueInspectorState extends State<_CueInspector> {
                 style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
                 dropdownColor: ActDeckTheme.surfaceHigh,
                 items: [
-                  const DropdownMenuItem<String?>(
+                  DropdownMenuItem<String?>(
                     value: null,
-                    child: Text('Không'),
+                    child: Text(tr('Không', 'None')),
                   ),
                   for (var i = 1; i <= 8; i++)
                     DropdownMenuItem<String?>(value: 'F$i', child: Text('F$i')),
@@ -606,11 +636,14 @@ class _CueInspectorState extends State<_CueInspector> {
         const SizedBox(height: 12),
         Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 74,
               child: Text(
-                'Kích hoạt',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                tr('Kích hoạt', 'Trigger'),
+                style: const TextStyle(
+                  color: ActDeckTheme.muted,
+                  fontSize: 10.5,
+                ),
               ),
             ),
             Expanded(
@@ -627,11 +660,14 @@ class _CueInspectorState extends State<_CueInspector> {
                 ),
                 style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
                 dropdownColor: ActDeckTheme.surfaceHigh,
-                items: const [
-                  DropdownMenuItem(value: 'manual', child: Text('Thủ công')),
+                items: [
+                  DropdownMenuItem(
+                    value: 'manual',
+                    child: Text(tr('Thủ công', 'Manual')),
+                  ),
                   DropdownMenuItem(
                     value: 'auto_continue',
-                    child: Text('Tự GO cue kế'),
+                    child: Text(tr('Tự GO cue kế', 'Auto-GO next cue')),
                   ),
                 ],
                 onChanged: editable
@@ -649,7 +685,7 @@ class _CueInspectorState extends State<_CueInspector> {
           const SizedBox(height: 8),
           _field(
             _triggerDelay,
-            label: 'Chờ trước khi GO cue kế (s)',
+            label: tr('Chờ trước khi GO cue kế (s)', 'Wait before next GO (s)'),
             enabled: editable,
             keyboardType: TextInputType.number,
             onSubmitted: (_) => _apply(),
@@ -658,11 +694,14 @@ class _CueInspectorState extends State<_CueInspector> {
         const SizedBox(height: 12),
         Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 74,
               child: Text(
-                'Sau khi xong',
-                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                tr('Sau khi xong', 'After cue'),
+                style: const TextStyle(
+                  color: ActDeckTheme.muted,
+                  fontSize: 10.5,
+                ),
               ),
             ),
             Expanded(
@@ -679,11 +718,14 @@ class _CueInspectorState extends State<_CueInspector> {
                 ),
                 style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
                 dropdownColor: ActDeckTheme.surfaceHigh,
-                items: const [
-                  DropdownMenuItem(value: 'none', child: Text('Dừng lại')),
+                items: [
+                  DropdownMenuItem(
+                    value: 'none',
+                    child: Text(tr('Dừng lại', 'Stop here')),
+                  ),
                   DropdownMenuItem(
                     value: 'auto_follow',
-                    child: Text('Tự chạy cue kế'),
+                    child: Text(tr('Tự chạy cue kế', 'Auto-follow next cue')),
                   ),
                 ],
                 onChanged: editable
@@ -701,7 +743,7 @@ class _CueInspectorState extends State<_CueInspector> {
           const SizedBox(height: 8),
           _field(
             _followDelay,
-            label: 'Chờ rồi chạy cue kế (s)',
+            label: tr('Chờ rồi chạy cue kế (s)', 'Wait then auto-follow (s)'),
             enabled: editable,
             keyboardType: TextInputType.number,
             onSubmitted: (_) => _apply(),
@@ -709,14 +751,22 @@ class _CueInspectorState extends State<_CueInspector> {
         ],
         if (cue.kind == 'text') ...[
           const SizedBox(height: 10),
-          _field(_text, label: 'Nội dung chữ', enabled: editable, maxLines: 3),
+          _field(
+            _text,
+            label: tr('Nội dung chữ', 'Text content'),
+            enabled: editable,
+            maxLines: 3,
+          ),
           Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 74,
                 child: Text(
                   'Lower-third',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 10.5,
+                  ),
                 ),
               ),
               Switch(
@@ -728,10 +778,16 @@ class _CueInspectorState extends State<_CueInspector> {
                       }
                     : null,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Hiện thanh chữ dưới màn hình',
-                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 9.5),
+                  tr(
+                    'Hiện thanh chữ dưới màn hình',
+                    'Show a lower-third text bar',
+                  ),
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 9.5,
+                  ),
                 ),
               ),
             ],
@@ -753,7 +809,7 @@ class _CueInspectorState extends State<_CueInspector> {
         const SizedBox(height: 10),
         _field(
           _notes,
-          label: 'Ghi chú cho người vận hành',
+          label: tr('Ghi chú cho người vận hành', 'Operator notes'),
           enabled: editable,
           maxLines: 3,
         ),
@@ -761,7 +817,7 @@ class _CueInspectorState extends State<_CueInspector> {
         FilledButton.icon(
           onPressed: editable ? _apply : null,
           icon: const Icon(Icons.save_rounded, size: 16),
-          label: const Text('Lưu thay đổi'),
+          label: Text(tr('Lưu thay đổi', 'Save changes')),
           style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
@@ -770,7 +826,7 @@ class _CueInspectorState extends State<_CueInspector> {
         FilledButton.icon(
           onPressed: () => widget.controller.triggerCue(cue.id),
           icon: const Icon(Icons.play_arrow_rounded, size: 18),
-          label: const Text('Chạy cue này'),
+          label: Text(tr('Chạy cue này', 'Trigger this cue')),
           style: FilledButton.styleFrom(
             backgroundColor: ActDeckTheme.accentSoft,
             foregroundColor: ActDeckTheme.accentBright,
@@ -784,7 +840,9 @@ class _CueInspectorState extends State<_CueInspector> {
         OutlinedButton.icon(
           onPressed: () => widget.controller.selectCue(cue.id),
           icon: const Icon(Icons.my_location_rounded, size: 15),
-          label: const Text('Đưa con trỏ về cue này'),
+          label: Text(
+            tr('Đưa con trỏ về cue này', 'Move the playhead to this cue'),
+          ),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 11),
           ),
@@ -794,7 +852,7 @@ class _CueInspectorState extends State<_CueInspector> {
           OutlinedButton.icon(
             onPressed: _delete,
             icon: const Icon(Icons.delete_outline_rounded, size: 15),
-            label: const Text('Xóa cue'),
+            label: Text(tr('Xóa cue', 'Delete cue')),
             style: OutlinedButton.styleFrom(
               foregroundColor: ActDeckTheme.red,
               side: BorderSide(color: ActDeckTheme.red.withValues(alpha: 0.4)),
@@ -873,9 +931,9 @@ class _GroupMembers extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Các cue chạy cùng lúc',
-            style: TextStyle(
+          Text(
+            tr('Các cue chạy cùng lúc', 'Cues that play together'),
+            style: const TextStyle(
               color: ActDeckTheme.muted,
               fontSize: 10,
               fontWeight: FontWeight.w700,
@@ -928,9 +986,9 @@ class _GroupMembers extends StatelessWidget {
                 ),
           ],
           if (acts.isEmpty)
-            const Text(
-              'Chưa có cue nào.',
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+            Text(
+              tr('Chưa có cue nào.', 'No cues yet.'),
+              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
             ),
         ],
       ),
@@ -981,11 +1039,13 @@ class _EmptyInspector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const EmptyState(
+    return EmptyState(
       icon: Icons.tune_rounded,
-      title: 'Chọn một cue để xem thuộc tính',
-      message:
-          'Bấm vào cue trong danh sách để sửa tên, âm lượng, fade, phím tắt…',
+      title: tr('Chọn một cue để xem thuộc tính', 'Select a cue to inspect it'),
+      message: tr(
+        'Bấm vào cue trong danh sách để sửa tên, âm lượng, fade, phím tắt…',
+        'Click a cue in the list to edit its name, volume, fade, hotkey and more…',
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 
+import '../i18n/i18n.dart';
 import '../output/output_protocol.dart';
 import '../rust/api.dart' as rust;
 
@@ -55,7 +56,11 @@ class OutputWindowManager extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (error) {
-      _error = 'Không mở được cửa sổ output: $error';
+      _error = tr(
+        'Không mở được cửa sổ output: {error}',
+        'Could not open the output window: {error}',
+         {'error': error},
+      );
       notifyListeners();
       return false;
     }

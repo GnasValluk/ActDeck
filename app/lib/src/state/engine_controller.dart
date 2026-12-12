@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 import 'session_store.dart';
 
@@ -64,7 +65,11 @@ class EngineController extends ChangeNotifier {
       _trackPlaying(_snapshot!);
       await _restoreSession();
     } catch (error) {
-      _error = 'Không khởi động được Rust core: $error';
+      _error = tr(
+        'Không khởi động được Rust core: {error}',
+        'Could not start the Rust core: {error}',
+         {'error': error},
+      );
     }
     if (_disposed) return;
     _notify();
