@@ -103,8 +103,9 @@ Tải:
 - `ActDeck-Windows-x64-0.2.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
 - `SHA256SUMS-0.2.0.txt` — mã kiểm tra tải xuống
 
-Bản macOS chưa có trong release này vì GitHub Actions đang bị chặn billing;
-workflow đã sẵn sàng để tạo thêm `.app` (chưa ký/notarize) ở tag sau.
+Bản macOS chưa có trong release này: job macOS trong workflow vẫn chạy nhưng
+bản build chưa ký/notarize và đang lỗi liên kết audio trên CI, sẽ bổ sung khi
+ổn định.
 
 Windows SmartScreen có thể cảnh báo vì bản beta chưa đăng ký chứng chỉ; chọn
 **More info → Run anyway** sau khi đã kiểm tra nguồn tải.
