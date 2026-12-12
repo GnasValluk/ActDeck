@@ -54,6 +54,9 @@ class OutputFrame {
     this.durationSecs = 0,
     this.elapsedSecs = 0,
     this.volume = 1,
+    this.lowerThird = false,
+    this.lyrics = const [],
+    this.lyricIndex = -1,
   });
 
   final String cueId;
@@ -67,9 +70,18 @@ class OutputFrame {
   final double elapsedSecs;
   final double volume;
 
+  /// Render text as a lower-third bar instead of a full-screen slide.
+  final bool lowerThird;
+
+  /// Non-empty lines of a text cue; the highlighted line is [lyricIndex].
+  final List<String> lyrics;
+  final int lyricIndex;
+
   /// Stable identity for change detection. Elapsed time is intentionally
-  /// excluded so the video is not reopened on every UI tick.
-  String get key => '$cueId|$kind|$state|$mediaPath';
+  /// excluded so the video is not reopened on every UI tick, but the active
+  /// lyric line is included so the highlight updates.
+  String get key =>
+      '$cueId|$kind|$state|$mediaPath|$lowerThird|$lyricIndex|${text?.length}';
 
   Map<String, dynamic> toJson() => {
     'cueId': cueId,
@@ -82,6 +94,9 @@ class OutputFrame {
     'durationSecs': durationSecs,
     'elapsedSecs': elapsedSecs,
     'volume': volume,
+    'lowerThird': lowerThird,
+    'lyrics': lyrics,
+    'lyricIndex': lyricIndex,
   };
 
   static OutputFrame? fromJson(dynamic raw) {
@@ -94,12 +109,16 @@ class OutputFrame {
       kind: map['kind'] as String? ?? 'audio',
       name: map['name'] as String? ?? '',
       state: map['state'] as String? ?? 'idle',
-      color: map['color'] as String? ?? '#F97316',
+      color: map['color'] as String? ?? '#F9A524',
       text: map['text'] as String?,
       mediaPath: map['mediaPath'] as String?,
       durationSecs: (map['durationSecs'] as num?)?.toDouble() ?? 0,
       elapsedSecs: (map['elapsedSecs'] as num?)?.toDouble() ?? 0,
       volume: (map['volume'] as num?)?.toDouble() ?? 1,
+      lowerThird: map['lowerThird'] as bool? ?? false,
+      lyrics:
+          (map['lyrics'] as List?)?.whereType<String>().toList() ?? const [],
+      lyricIndex: (map['lyricIndex'] as num?)?.toInt() ?? -1,
     );
   }
 }

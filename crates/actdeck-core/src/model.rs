@@ -75,7 +75,7 @@ impl CueKind {
     /// Accent color used by the UI when a cue does not define one.
     pub fn default_color(self) -> &'static str {
         match self {
-            Self::Audio => "#F97316",
+            Self::Audio => "#F9A524",
             Self::Video => "#38BDF8",
             Self::Image => "#A78BFA",
             Self::Text => "#FACC15",
@@ -217,6 +217,25 @@ pub struct CueParams {
     pub layer: i32,
     /// Loop video / audio.
     pub looped: bool,
+    /// Fade out other audio cues over this many seconds when this cue starts.
+    #[serde(default)]
+    pub crossfade_sec: f64,
+    /// Lower other audio cues while this cue plays (ducking).
+    #[serde(default)]
+    pub duck_others: bool,
+    /// Gain applied to other audio cues while this one plays (0..1).
+    #[serde(default = "default_duck_level")]
+    pub duck_level: f64,
+    /// Render text as a lower-third bar instead of a full-screen slide.
+    #[serde(default)]
+    pub lower_third: bool,
+    /// Child cue ids for a `Group` cue (started together).
+    #[serde(default)]
+    pub group: Vec<String>,
+}
+
+fn default_duck_level() -> f64 {
+    0.35
 }
 
 impl Default for CueParams {
@@ -231,6 +250,11 @@ impl Default for CueParams {
             text: None,
             layer: 0,
             looped: false,
+            crossfade_sec: 0.0,
+            duck_others: false,
+            duck_level: default_duck_level(),
+            lower_third: false,
+            group: Vec::new(),
         }
     }
 }
@@ -291,6 +315,13 @@ impl Cue {
         Self::new(CueKind::Note, name)
     }
 
+    /// A group cue that starts all `members` together.
+    pub fn group(name: impl Into<String>, members: Vec<String>) -> Self {
+        let mut cue = Self::new(CueKind::Group, name);
+        cue.params.group = members;
+        cue
+    }
+
     pub fn with_media(mut self, media: impl Into<String>) -> Self {
         self.media = Some(media.into());
         self
@@ -339,6 +370,27 @@ impl Cue {
         self
     }
 
+    pub fn with_crossfade(mut self, secs: f64) -> Self {
+        self.params.crossfade_sec = secs.max(0.0);
+        self
+    }
+
+    pub fn with_ducking(mut self, level: f64) -> Self {
+        self.params.duck_others = true;
+        self.params.duck_level = level.clamp(0.0, 1.0);
+        self
+    }
+
+    pub fn with_lower_third(mut self) -> Self {
+        self.params.lower_third = true;
+        self
+    }
+
+    pub fn with_group_members(mut self, members: Vec<String>) -> Self {
+        self.params.group = members;
+        self
+    }
+
     /// Effective duration used by the engine, in seconds.
     pub fn duration_secs(&self) -> f64 {
         if let Some(duration) = self.params.duration_sec {
@@ -354,7 +406,12 @@ impl Cue {
     pub fn is_timed(&self) -> bool {
         matches!(
             self.kind,
-            CueKind::Audio | CueKind::Video | CueKind::Image | CueKind::Text | CueKind::Wait
+            CueKind::Audio
+                | CueKind::Video
+                | CueKind::Image
+                | CueKind::Text
+                | CueKind::Wait
+                | CueKind::Group
         )
     }
 }

@@ -14,11 +14,13 @@ class QuickShowResult {
     required this.cues,
     required this.acts,
     required this.failed,
+    this.cancelled = false,
   });
 
   final int cues;
   final int acts;
   final int failed;
+  final bool cancelled;
 }
 
 /// "Tạo show nhanh": pick a folder, scan it, then create a show package with
@@ -35,15 +37,19 @@ Future<void> showQuickShowWizard(
   if (result == null || !context.mounted) return;
 
   final buffer = StringBuffer(
-    'Đã tạo show với ${result.cues} cue trong ${result.acts} act',
+    result.cancelled
+        ? 'Đã dừng nhập sau ${result.cues} cue trong ${result.acts} act'
+        : 'Đã tạo show với ${result.cues} cue trong ${result.acts} act',
   );
-  if (result.failed > 0) buffer.write(' · bỏ qua ${result.failed} file lỗi');
+  if (result.failed > 0) {
+    buffer.write(' · bỏ qua ${result.failed} file lỗi');
+  }
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(buffer.toString()),
       backgroundColor: result.failed > 0
-          ? const Color(0xFF7F3F0F)
-          : const Color(0xFF14532D),
+          ? ActDeckTheme.warningSurface
+          : ActDeckTheme.successSurface,
     ),
   );
 }
@@ -66,6 +72,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
   bool _scanning = false;
   bool _perFolder = true;
   bool _creating = false;
+  bool _cancelRequested = false;
   int _done = 0;
   int _total = 0;
   String? _error;
@@ -145,6 +152,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
 
     setState(() {
       _creating = true;
+      _cancelRequested = false;
       _error = null;
       _done = 0;
       _total = _files.length;
@@ -162,7 +170,9 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
 
     var imported = 0;
     var failed = 0;
+    var createdActs = 0;
     for (var index = 0; index < groups.length; index++) {
+      if (_cancelRequested) break;
       final group = groups[index];
       String? actId;
       if (index == 0) {
@@ -170,17 +180,20 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
         actId = acts.isEmpty ? null : acts.first.id;
         if (actId != null) {
           await widget.controller.renameAct(actId, group.name);
+          createdActs++;
         }
       } else {
         await widget.controller.addAct(group.name);
         final acts = widget.controller.snapshot?.acts ?? const [];
         actId = acts.isEmpty ? null : acts.last.id;
+        if (actId != null) createdActs++;
       }
       if (actId == null) {
         failed += group.count;
         continue;
       }
       for (final file in group.files) {
+        if (_cancelRequested) break;
         final added = await widget.controller.importMedia(
           actId: actId,
           path: file,
@@ -195,9 +208,14 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
       }
     }
     if (!mounted) return;
-    Navigator.of(
-      context,
-    ).pop(QuickShowResult(cues: imported, acts: groups.length, failed: failed));
+    Navigator.of(context).pop(
+      QuickShowResult(
+        cues: imported,
+        acts: createdActs,
+        failed: failed,
+        cancelled: _cancelRequested,
+      ),
+    );
   }
 
   @override
@@ -426,10 +444,7 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                 TextField(
                   controller: _nameController,
                   enabled: !_creating,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên show',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Tên show'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -438,7 +453,6 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Thư mục .actdeck',
                     helperText: 'Media sẽ được copy vào thư mục này.',
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 if (_error != null) ...[
@@ -462,7 +476,9 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
                   ),
                   const SizedBox(height: 7),
                   Text(
-                    'Đang nhập media $_done/$_total…',
+                    _cancelRequested
+                        ? 'Đang dừng sau file hiện tại…'
+                        : 'Đang nhập media $_done/$_total…',
                     style: const TextStyle(
                       color: ActDeckTheme.muted,
                       fontSize: 11,
@@ -487,8 +503,10 @@ class _QuickShowDialogState extends State<_QuickShowDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: _creating ? null : () => Navigator.of(context).pop(),
-            child: const Text('Hủy'),
+            onPressed: _creating
+                ? () => setState(() => _cancelRequested = true)
+                : () => Navigator.of(context).pop(),
+            child: Text(_creating ? 'Dừng nhập' : 'Hủy'),
           ),
           FilledButton(
             onPressed: _creating || _files.isEmpty ? null : _create,

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'src/app.dart';
 import 'src/output/output_protocol.dart';
 import 'src/output/output_window.dart';
 import 'src/rust/frb_generated.dart';
+import 'src/theme.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +28,19 @@ Future<void> main(List<String> args) async {
     runApp(_BootErrorApp(error: '$error'));
     return;
   }
+  await _configureMainWindow();
   runApp(ActDeckApp(openOutput: args.contains('--output')));
+}
+
+/// Keep the operator window above the size where the console layout breaks.
+Future<void> _configureMainWindow() async {
+  try {
+    await windowManager.ensureInitialized();
+    await windowManager.setMinimumSize(const Size(1024, 620));
+    await windowManager.setTitle('ActDeck');
+  } catch (error) {
+    debugPrint('ActDeck: không cấu hình được cửa sổ: $error');
+  }
 }
 
 class _BootErrorApp extends StatelessWidget {
@@ -39,7 +53,7 @@ class _BootErrorApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
-        backgroundColor: const Color(0xFF080D18),
+        backgroundColor: ActDeckTheme.background,
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
@@ -50,7 +64,7 @@ class _BootErrorApp extends StatelessWidget {
                 children: [
                   const Icon(
                     Icons.error_outline_rounded,
-                    color: Color(0xFFEF4444),
+                    color: ActDeckTheme.red,
                     size: 46,
                   ),
                   const SizedBox(height: 18),
@@ -67,7 +81,7 @@ class _BootErrorApp extends StatelessWidget {
                     error,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Color(0xFF94A3B8),
+                      color: ActDeckTheme.muted,
                       fontSize: 13,
                       height: 1.5,
                     ),

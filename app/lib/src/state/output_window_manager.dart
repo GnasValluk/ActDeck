@@ -113,6 +113,9 @@ class OutputWindowManager extends ChangeNotifier {
             durationSecs: cue.durationSecs,
             elapsedSecs: cue.elapsedSecs,
             volume: cue.volume,
+            lowerThird: cue.lowerThird,
+            lyrics: cue.lyrics,
+            lyricIndex: cue.lyricIndex,
           );
     final key = frame?.key ?? 'idle';
     if (key == _lastKey) return;

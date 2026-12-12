@@ -47,7 +47,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Đã copy $label'),
-        backgroundColor: const Color(0xFF14532D),
+        backgroundColor: ActDeckTheme.successSurface,
         duration: const Duration(seconds: 2),
       ),
     );
@@ -114,7 +114,7 @@ class _RemoteDialogState extends State<RemoteDialog> {
                 label: const Text('Bật remote'),
                 style: FilledButton.styleFrom(
                   backgroundColor: ActDeckTheme.accent,
-                  foregroundColor: Colors.black,
+                  foregroundColor: ActDeckTheme.onAccent,
                 ),
               )
             else
@@ -157,6 +157,13 @@ class _RemoteDialogState extends State<RemoteDialog> {
         _Bullet(
           icon: Icons.lan_rounded,
           text: 'Chỉ mở trong mạng LAN, có mã kết nối riêng mỗi lần bật.',
+        ),
+        SizedBox(height: 8),
+        _Bullet(
+          icon: Icons.lock_outline_rounded,
+          text:
+              'Kết nối HTTP không mã hóa: chỉ dùng Wi-Fi tin cậy, đừng mở cổng '
+              'này ra Internet.',
         ),
         SizedBox(height: 8),
         _Bullet(
@@ -240,10 +247,12 @@ class _RemoteDialogState extends State<RemoteDialog> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Gợi ý: lưu trang vào màn hình chính để mở nhanh trong lúc chạy show.',
+          'Gợi ý: lưu trang vào màn hình chính để mở nhanh trong lúc chạy show. '
+          'Mã kết nối chỉ dùng trong LAN và đổi mỗi lần bật remote.',
           style: TextStyle(
             color: ActDeckTheme.muted.withValues(alpha: 0.85),
             fontSize: 11,
+            height: 1.45,
           ),
         ),
       ],

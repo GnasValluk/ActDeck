@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'format.dart';
 import 'media_import.dart';
 import 'quick_show_wizard.dart';
@@ -20,18 +21,10 @@ class LibraryPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 12, 10),
+            padding: const EdgeInsets.fromLTRB(14, 16, 8, 10),
             child: Row(
               children: [
-                const Text(
-                  'THƯ VIỆN MEDIA',
-                  style: TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                  ),
-                ),
+                const SectionLabel('THƯ VIỆN MEDIA'),
                 const Spacer(),
                 IconButton(
                   tooltip: 'Thêm media vào show',
@@ -50,9 +43,9 @@ class LibraryPanel extends StatelessWidget {
             child: entries.isEmpty
                 ? _EmptyLibrary(controller: controller)
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                    padding: const EdgeInsets.fromLTRB(9, 0, 9, 10),
                     itemCount: entries.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 3),
+                    separatorBuilder: (_, _) => const SizedBox(height: 2),
                     itemBuilder: (context, index) {
                       final entry = entries[index];
                       final selected =
@@ -126,7 +119,7 @@ class _MediaTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = switch (entry.kind) {
       'video' => ActDeckTheme.blue,
-      'image' => const Color(0xFFA78BFA),
+      'image' => ActDeckTheme.purple,
       'text' => ActDeckTheme.yellow,
       _ => ActDeckTheme.accent,
     };
@@ -136,53 +129,69 @@ class _MediaTile extends StatelessWidget {
       'text' => Icons.notes_rounded,
       _ => Icons.audiotrack_rounded,
     };
-    return Material(
-      color: selected ? color.withValues(alpha: 0.12) : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Icon(icon, color: color, size: 16),
+    return HoverBuilder(
+      builder: (context, hovered) => Material(
+        color: selected
+            ? ActDeckTheme.accentSoft
+            : (hovered ? ActDeckTheme.surfaceHigh : Colors.transparent),
+        borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+          onTap: onTap,
+          hoverColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+              border: Border.all(
+                color: selected
+                    ? ActDeckTheme.accent.withValues(alpha: 0.35)
+                    : Colors.transparent,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: ActDeckTheme.text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      entry.cueName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: ActDeckTheme.muted,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, color: color, size: 15),
                 ),
-              ),
-            ],
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: selected
+                              ? ActDeckTheme.accentBright
+                              : ActDeckTheme.text,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        entry.cueName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: ActDeckTheme.faint,
+                          fontSize: 9.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -197,53 +206,24 @@ class _EmptyLibrary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.folder_copy_outlined,
-              color: ActDeckTheme.border,
-              size: 32,
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Chưa có media',
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => addMediaToAct(context, controller),
-              icon: const Icon(Icons.add_rounded, size: 15),
-              label: const Text('Thêm file'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: ActDeckTheme.accent,
-                side: BorderSide(
-                  color: ActDeckTheme.accent.withValues(alpha: 0.4),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () => showQuickShowWizard(context, controller),
-              icon: const Icon(Icons.auto_awesome_motion_rounded, size: 15),
-              label: const Text('Tạo nhanh từ thư mục'),
-              style: TextButton.styleFrom(
-                foregroundColor: ActDeckTheme.muted,
-                textStyle: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+    return EmptyState(
+      icon: Icons.folder_copy_outlined,
+      title: 'Chưa có media',
+      message: 'Thêm file hoặc tạo nhanh từ một thư mục.',
+      action: Column(
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => addMediaToAct(context, controller),
+            icon: const Icon(Icons.add_rounded, size: 15),
+            label: const Text('Thêm file'),
+          ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () => showQuickShowWizard(context, controller),
+            icon: const Icon(Icons.auto_awesome_motion_rounded, size: 15),
+            label: const Text('Tạo nhanh từ thư mục'),
+          ),
+        ],
       ),
     );
   }
@@ -258,31 +238,23 @@ class _ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final outputs = controller.snapshot?.outputs;
     return Container(
-      margin: const EdgeInsets.all(10),
+      margin: const EdgeInsets.all(9),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: ActDeckTheme.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(ActDeckTheme.radius),
         border: Border.all(color: ActDeckTheme.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'OUTPUT',
-            style: TextStyle(
-              color: ActDeckTheme.muted,
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SectionLabel('OUTPUT'),
+          const SizedBox(height: 9),
           _OutputRow(
             icon: Icons.speaker_rounded,
             label: outputs?.audioDevice ?? 'default',
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           _OutputRow(
             icon: Icons.tv_rounded,
             label: outputs == null || outputs.screens.isEmpty
@@ -305,14 +277,14 @@ class _OutputRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 14, color: ActDeckTheme.muted),
-        const SizedBox(width: 6),
+        Icon(icon, size: 13, color: ActDeckTheme.faint),
+        const SizedBox(width: 7),
         Expanded(
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
+            style: const TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
           ),
         ),
       ],

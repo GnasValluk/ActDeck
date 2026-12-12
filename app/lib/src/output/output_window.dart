@@ -214,16 +214,25 @@ class _OutputScreenState extends State<OutputScreen> {
   @override
   Widget build(BuildContext context) {
     final frame = _frame;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: frame == null
-          ? const _Standby()
-          : switch (frame.kind) {
+    final content = frame == null
+        ? const _Standby(key: ValueKey('standby'))
+        : KeyedSubtree(
+            key: ValueKey('${frame.cueId}|${frame.kind}'),
+            child: switch (frame.kind) {
               'video' => _video(frame),
               'image' => _image(frame),
               'text' => _text(frame),
               _ => _audio(frame),
             },
+          );
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: AnimatedSwitcher(
+        duration: ActDeckTheme.medium,
+        switchInCurve: ActDeckTheme.curve,
+        switchOutCurve: Curves.easeIn,
+        child: content,
+      ),
     );
   }
 
@@ -255,31 +264,76 @@ class _OutputScreenState extends State<OutputScreen> {
     final text = (frame.text == null || frame.text!.isEmpty)
         ? frame.name
         : frame.text!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -0.25),
-          radius: 1.1,
-          colors: [
-            color.withValues(alpha: 0.28),
-            const Color(0xFF070A12),
-            Colors.black,
-          ],
-        ),
-      ),
+    if (frame.lowerThird) {
+      return _lowerThird(frame, color, text);
+    }
+    final lyrics = frame.lyrics;
+    return ColoredBox(
+      color: const Color(0xFF060607),
       child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 64),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 56,
-              height: 1.25,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-            ),
+          child: lyrics.length > 1
+              ? _LyricsColumn(
+                  lines: lyrics,
+                  active: frame.lyricIndex,
+                  color: color,
+                )
+              : Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 56,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// A lower-third bar in the bottom-left corner, over a dimmed backdrop.
+  Widget _lowerThird(OutputFrame frame, Color color, String text) {
+    return ColoredBox(
+      color: const Color(0xFF060607),
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: Container(
+          margin: const EdgeInsets.all(56),
+          padding: const EdgeInsets.fromLTRB(30, 18, 48, 22),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.82),
+            border: Border(left: BorderSide(color: color, width: 5)),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                frame.name.toUpperCase(),
+                style: TextStyle(
+                  color: color,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2.4,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                text,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 42,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -288,18 +342,8 @@ class _OutputScreenState extends State<OutputScreen> {
 
   Widget _audio(OutputFrame frame) {
     final color = ActDeckTheme.parse(frame.color);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -0.3),
-          radius: 1.15,
-          colors: [
-            color.withValues(alpha: 0.22),
-            const Color(0xFF060A13),
-            Colors.black,
-          ],
-        ),
-      ),
+    return ColoredBox(
+      color: const Color(0xFF060607),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -357,29 +401,81 @@ class _OutputScreenState extends State<OutputScreen> {
   }
 }
 
-class _Standby extends StatelessWidget {
-  const _Standby();
+class _LyricsColumn extends StatelessWidget {
+  const _LyricsColumn({
+    required this.lines,
+    required this.active,
+    required this.color,
+  });
+
+  final List<String> lines;
+  final int active;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(0, -0.35),
-          radius: 1.15,
-          colors: [Color(0xFF0E1728), Color(0xFF05080F), Colors.black],
-        ),
-      ),
+    final fontSize = lines.length <= 4
+        ? 52.0
+        : (lines.length <= 6 ? 42.0 : 34.0);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < lines.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              style: TextStyle(
+                color: i == active
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.28),
+                fontSize: i == active ? fontSize : fontSize * 0.78,
+                height: 1.2,
+                fontWeight: i == active ? FontWeight.w800 : FontWeight.w600,
+                letterSpacing: -0.4,
+                shadows: i == active
+                    ? [
+                        Shadow(
+                          color: color.withValues(alpha: 0.45),
+                          blurRadius: 24,
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: Text(lines[i], textAlign: TextAlign.center),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Standby extends StatelessWidget {
+  const _Standby({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFF060607),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.graphic_eq_rounded,
-              color: ActDeckTheme.accent,
-              size: 54,
+            Container(
+              width: 82,
+              height: 82,
+              decoration: BoxDecoration(
+                color: ActDeckTheme.surface,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: ActDeckTheme.border),
+              ),
+              child: const Icon(
+                Icons.graphic_eq_rounded,
+                color: ActDeckTheme.accent,
+                size: 38,
+              ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 26),
             const Text(
               'ActDeck',
               style: TextStyle(
@@ -389,7 +485,16 @@ class _Standby extends StatelessWidget {
                 letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            Container(
+              width: 46,
+              height: 2,
+              decoration: BoxDecoration(
+                color: ActDeckTheme.accent,
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            const SizedBox(height: 14),
             Text(
               'STANDBY',
               style: TextStyle(

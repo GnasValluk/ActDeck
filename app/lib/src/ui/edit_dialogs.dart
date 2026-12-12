@@ -41,10 +41,7 @@ Future<String?> promptText(
             TextField(
               controller: controller,
               autofocus: true,
-              decoration: InputDecoration(
-                labelText: label,
-                border: const OutlineInputBorder(),
-              ),
+              decoration: InputDecoration(labelText: label),
               onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
             ),
           ],
@@ -93,7 +90,10 @@ Future<bool> confirmAction(
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: ActDeckTheme.red),
+          style: FilledButton.styleFrom(
+            backgroundColor: ActDeckTheme.red,
+            foregroundColor: Colors.white,
+          ),
           child: Text(confirmLabel),
         ),
       ],
@@ -146,10 +146,7 @@ Future<bool> showNewShowDialog(
             TextField(
               controller: nameController,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Tên show',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Tên show'),
               onSubmitted: (_) => Navigator.of(
                 dialogContext,
               ).pop((nameController.text, pathController.text)),
@@ -160,7 +157,6 @@ Future<bool> showNewShowDialog(
               decoration: const InputDecoration(
                 labelText: 'Thư mục .actdeck',
                 helperText: 'Đổi nếu muốn lưu ở nơi khác.',
-                border: OutlineInputBorder(),
               ),
               onSubmitted: (_) => Navigator.of(
                 dialogContext,
@@ -201,7 +197,9 @@ Future<bool> showNewShowDialog(
             ? 'Đã tạo show: ${controller.snapshot?.showName ?? trimmedPath}'
             : (controller.error ?? 'Không tạo được show'),
       ),
-      backgroundColor: ok ? const Color(0xFF14532D) : const Color(0xFF7F1D1D),
+      backgroundColor: ok
+          ? ActDeckTheme.successSurface
+          : ActDeckTheme.errorSurface,
     ),
   );
   return ok;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 
@@ -7,6 +8,7 @@ import '../output/display_utils.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'edit_dialogs.dart';
 import 'quick_show_wizard.dart';
 import 'remote_panel.dart';
@@ -27,154 +29,87 @@ class TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final snapshot = controller.snapshot;
     return Container(
       height: 66,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
         color: ActDeckTheme.panel,
         border: Border(bottom: BorderSide(color: ActDeckTheme.border)),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [ActDeckTheme.accent, Color(0xFFFB923C)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(11),
-              boxShadow: [
-                BoxShadow(
-                  color: ActDeckTheme.accent.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Icon(Icons.graphic_eq, color: Colors.black, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 1080;
+          final compact = constraints.maxWidth < 980;
+          return Row(
             children: [
-              const Text(
-                'ActDeck',
-                style: TextStyle(
-                  color: ActDeckTheme.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
+              _Brand(controller: controller),
+              const SizedBox(width: 18),
+              if (wide) ...[
+                _AudioStatus(controller: controller),
+                const SizedBox(width: 18),
+              ],
+              const Spacer(),
+              _NewShowMenu(controller: controller, compact: compact),
+              const SizedBox(width: 6),
+              _ToolButton(
+                icon: Icons.folder_open_rounded,
+                tooltip: 'Mở show',
+                onTap: () => _openShow(context),
               ),
-              InkWell(
-                onTap: controller.showMode ? null : () => _renameShow(context),
-                borderRadius: BorderRadius.circular(4),
-                child: Tooltip(
-                  message: controller.showMode ? '' : 'Bấm để đổi tên show',
-                  child: Text(
-                    snapshot?.showName ?? 'Đang khởi động…',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: ActDeckTheme.muted,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ),
+              _ToolButton(
+                icon: Icons.save_rounded,
+                tooltip: 'Lưu show (Ctrl+S)',
+                onTap: () => _saveShow(context),
+              ),
+              _ToolButton(
+                icon: Icons.picture_as_pdf_rounded,
+                tooltip: 'Xuất run-sheet PDF',
+                onTap: () => _exportRunSheet(context),
+              ),
+              const _ToolDivider(),
+              _ToolButton(
+                icon: output.isOpen
+                    ? Icons.stop_screen_share_rounded
+                    : Icons.cast_connected_rounded,
+                label: compact
+                    ? null
+                    : (output.isOpen ? 'Tắt output' : 'Output'),
+                tooltip: 'Bật/tắt cửa sổ trình chiếu (Ctrl+Shift+O)',
+                active: output.isOpen,
+                onTap: onToggleOutput,
+              ),
+              const SizedBox(width: 4),
+              _DisplayMenu(
+                selected: controller.outputDisplay,
+                displayId: controller.outputDisplayId,
+                onSelect: onSelectDisplay,
+                compact: compact,
+              ),
+              const SizedBox(width: 4),
+              _ToolButton(
+                icon: Icons.phone_iphone_rounded,
+                tooltip: controller.remoteActive
+                    ? 'Remote đang bật · mở mã QR'
+                    : 'Remote điện thoại (Ctrl+Shift+R)',
+                active: controller.remoteActive,
+                onTap: () => showRemoteDialog(context, controller),
+              ),
+              const _ToolDivider(),
+              _ModeSwitch(
+                showMode: controller.showMode,
+                onChanged: controller.setShowMode,
+              ),
+              const SizedBox(width: 4),
+              _ToolButton(
+                icon: Icons.info_outline_rounded,
+                tooltip: 'Phiên bản ${controller.version}',
+                onTap: () => _showAbout(context),
               ),
             ],
-          ),
-          const SizedBox(width: 24),
-          Container(width: 1, height: 28, color: ActDeckTheme.border),
-          const SizedBox(width: 18),
-          _StatusChip(
-            icon: controller.panicActive
-                ? Icons.warning_amber_rounded
-                : (snapshot?.audioAvailable == false
-                      ? Icons.volume_off_rounded
-                      : Icons.circle),
-            label: controller.panicActive
-                ? 'PANIC'
-                : (controller.busy
-                      ? 'ĐANG XỬ LÝ'
-                      : (snapshot?.audioAvailable == false
-                            ? 'KHÔNG CÓ AUDIO'
-                            : 'AUDIO SẴN SÀNG')),
-            color: controller.panicActive
-                ? ActDeckTheme.red
-                : (controller.busy
-                      ? ActDeckTheme.yellow
-                      : (snapshot?.audioAvailable == false
-                            ? ActDeckTheme.red
-                            : ActDeckTheme.green)),
-          ),
-          const Spacer(),
-          _NewShowMenu(controller: controller),
-          const SizedBox(width: 8),
-          _TopButton(
-            icon: Icons.folder_open_rounded,
-            label: 'Mở',
-            onTap: () => _openShow(context),
-          ),
-          const SizedBox(width: 8),
-          _TopButton(
-            icon: Icons.save_rounded,
-            label: 'Lưu',
-            onTap: () => _saveShow(context),
-          ),
-          const SizedBox(width: 8),
-          _TopButton(
-            icon: output.isOpen
-                ? Icons.stop_screen_share_rounded
-                : Icons.cast_connected_rounded,
-            label: output.isOpen ? 'Tắt output' : 'Output',
-            onTap: onToggleOutput,
-          ),
-          const SizedBox(width: 8),
-          _DisplayMenu(
-            selected: controller.outputDisplay,
-            displayId: controller.outputDisplayId,
-            onSelect: onSelectDisplay,
-          ),
-          const SizedBox(width: 8),
-          _TopButton(
-            icon: Icons.phone_iphone_rounded,
-            label: controller.remoteActive ? 'Remote ON' : 'Remote',
-            onTap: () => showRemoteDialog(context, controller),
-            accent: controller.remoteActive ? ActDeckTheme.green : null,
-          ),
-          const SizedBox(width: 16),
-          _ModeSwitch(
-            showMode: controller.showMode,
-            onChanged: controller.setShowMode,
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Phiên bản ${controller.version}',
-            onPressed: () => _showAbout(context),
-            icon: const Icon(Icons.info_outline_rounded),
-          ),
-        ],
+          );
+        },
       ),
     );
-  }
-
-  Future<void> _renameShow(BuildContext context) async {
-    final name = await promptText(
-      context,
-      title: 'Đổi tên show',
-      label: 'Tên show',
-      initial: controller.snapshot?.showName ?? '',
-      description:
-          'Chỉ đổi tên hiển thị. Thư mục show trên máy vẫn giữ nguyên.',
-    );
-    if (name == null || name.trim().isEmpty) return;
-    await controller.renameShow(name.trim());
   }
 
   Future<void> _saveShow(BuildContext context) async {
@@ -187,7 +122,35 @@ class TopBar extends StatelessWidget {
         content: Text(
           ok ? 'Đã lưu show: $path' : (controller.error ?? 'Lưu thất bại'),
         ),
-        backgroundColor: ok ? const Color(0xFF14532D) : const Color(0xFF7F1D1D),
+        backgroundColor: ok
+            ? ActDeckTheme.successSurface
+            : ActDeckTheme.errorSurface,
+      ),
+    );
+  }
+
+  Future<void> _exportRunSheet(BuildContext context) async {
+    final showName = controller.snapshot?.showName ?? 'run-sheet';
+    final safeName = showName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-').trim();
+    final location = await getSaveLocation(
+      suggestedName: '${safeName.isEmpty ? 'run-sheet' : safeName}.pdf',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'PDF', extensions: ['pdf']),
+      ],
+    );
+    if (location == null || !context.mounted) return;
+    final path = await controller.exportRunSheet(location.path);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          path == null
+              ? (controller.error ?? 'Xuất PDF thất bại')
+              : 'Đã xuất run-sheet: $path',
+        ),
+        backgroundColor: path == null
+            ? ActDeckTheme.errorSurface
+            : ActDeckTheme.successSurface,
       ),
     );
   }
@@ -199,7 +162,6 @@ class TopBar extends StatelessWidget {
     final path = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: ActDeckTheme.surface,
         title: const Text('Mở show'),
         content: SizedBox(
           width: 520,
@@ -217,7 +179,6 @@ class TopBar extends StatelessWidget {
                 autofocus: true,
                 decoration: const InputDecoration(
                   labelText: 'Đường dẫn show package',
-                  border: OutlineInputBorder(),
                 ),
                 onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
               ),
@@ -248,7 +209,9 @@ class TopBar extends StatelessWidget {
               ? 'Đã mở show: ${controller.snapshot?.showName ?? path}'
               : (controller.error ?? 'Mở show thất bại'),
         ),
-        backgroundColor: ok ? const Color(0xFF14532D) : const Color(0xFF7F1D1D),
+        backgroundColor: ok
+            ? ActDeckTheme.successSurface
+            : ActDeckTheme.errorSurface,
       ),
     );
   }
@@ -264,7 +227,6 @@ class TopBar extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: ActDeckTheme.surface,
         title: const Text('ActDeck'),
         content: Text(
           '${controller.version}\n\n'
@@ -285,10 +247,144 @@ class TopBar extends StatelessWidget {
   }
 }
 
-class _NewShowMenu extends StatelessWidget {
-  const _NewShowMenu({required this.controller});
+class _Brand extends StatelessWidget {
+  const _Brand({required this.controller});
 
   final EngineController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: ActDeckTheme.accent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color: ActDeckTheme.accent.withValues(alpha: 0.18),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.graphic_eq_rounded,
+            color: ActDeckTheme.onAccent,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 11),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 190),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ActDeck',
+                style: TextStyle(
+                  color: ActDeckTheme.textStrong,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              HoverBuilder(
+                cursor: controller.showMode
+                    ? SystemMouseCursors.basic
+                    : SystemMouseCursors.click,
+                builder: (context, hovered) => GestureDetector(
+                  onTap: controller.showMode ? null : () => _rename(context),
+                  child: Tooltip(
+                    message: controller.showMode ? '' : 'Bấm để đổi tên show',
+                    child: Text(
+                      controller.snapshot?.showName ?? 'Đang khởi động…',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: hovered && !controller.showMode
+                            ? ActDeckTheme.text
+                            : ActDeckTheme.muted,
+                        fontSize: 10.5,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _rename(BuildContext context) async {
+    final name = await promptText(
+      context,
+      title: 'Đổi tên show',
+      label: 'Tên show',
+      initial: controller.snapshot?.showName ?? '',
+      description:
+          'Chỉ đổi tên hiển thị. Thư mục show trên máy vẫn giữ nguyên.',
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await controller.renameShow(name.trim());
+  }
+}
+
+class _AudioStatus extends StatelessWidget {
+  const _AudioStatus({required this.controller});
+
+  final EngineController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = controller.snapshot;
+    final ready = snapshot?.audioAvailable ?? false;
+    final panic = controller.panicActive;
+    final busy = controller.busy;
+    final color = panic
+        ? ActDeckTheme.red
+        : busy
+        ? ActDeckTheme.accent
+        : ready
+        ? ActDeckTheme.green
+        : ActDeckTheme.red;
+    final label = panic
+        ? 'PANIC'
+        : busy
+        ? 'ĐANG XỬ LÝ'
+        : ready
+        ? 'AUDIO SẴN SÀNG'
+        : 'KHÔNG CÓ AUDIO';
+    final icon = panic
+        ? Icons.warning_amber_rounded
+        : busy
+        ? Icons.hourglass_top_rounded
+        : ready
+        ? Icons.check_circle_rounded
+        : Icons.volume_off_rounded;
+    return StatusPill(
+      label: label,
+      color: color,
+      icon: icon,
+      pulse: panic || busy,
+    );
+  }
+}
+
+class _NewShowMenu extends StatelessWidget {
+  const _NewShowMenu({required this.controller, this.compact = false});
+
+  final EngineController controller;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -320,32 +416,51 @@ class _NewShowMenu extends StatelessWidget {
           ),
         ),
       ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: ActDeckTheme.border),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add_box_outlined, size: 16, color: ActDeckTheme.text),
-            SizedBox(width: 8),
-            Text(
-              'Mới',
-              style: TextStyle(
-                color: ActDeckTheme.text,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+      child: HoverBuilder(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: ActDeckTheme.fast,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 9 : 11,
+            vertical: 9,
+          ),
+          decoration: BoxDecoration(
+            color: hovered
+                ? ActDeckTheme.accentSoft
+                : ActDeckTheme.accent.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm + 1),
+            border: Border.all(
+              color: hovered
+                  ? ActDeckTheme.accent
+                  : ActDeckTheme.accent.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.add_rounded,
+                size: 15,
+                color: ActDeckTheme.accentBright,
               ),
-            ),
-            SizedBox(width: 2),
-            Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 16,
-              color: ActDeckTheme.muted,
-            ),
-          ],
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                const Text(
+                  'Mới',
+                  style: TextStyle(
+                    color: ActDeckTheme.accentBright,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 1),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 15,
+                  color: ActDeckTheme.accent,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -403,7 +518,7 @@ class _ModeSwitch extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: ActDeckTheme.background,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm + 1),
         border: Border.all(color: ActDeckTheme.border),
       ),
       child: Row(
@@ -419,7 +534,6 @@ class _ModeSwitch extends StatelessWidget {
             label: 'Show',
             icon: Icons.play_circle_outline_rounded,
             selected: showMode,
-            accent: ActDeckTheme.green,
             onTap: () => onChanged(true),
           ),
         ],
@@ -434,37 +548,47 @@ class _ModeOption extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
-    this.accent = ActDeckTheme.accent,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(7),
+    return PressScale(
       onTap: onTap,
+      scale: 0.98,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        duration: ActDeckTheme.medium,
+        curve: ActDeckTheme.curve,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? accent.withValues(alpha: 0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          color: selected ? ActDeckTheme.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+          border: Border.all(
+            color: selected
+                ? ActDeckTheme.accent.withValues(alpha: 0.45)
+                : Colors.transparent,
+          ),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 15, color: selected ? accent : ActDeckTheme.muted),
-            const SizedBox(width: 6),
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? ActDeckTheme.accentBright : ActDeckTheme.faint,
+            ),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                color: selected ? accent : ActDeckTheme.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+                color: selected
+                    ? ActDeckTheme.accentBright
+                    : ActDeckTheme.muted,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
           ],
@@ -481,11 +605,13 @@ class _DisplayMenu extends StatefulWidget {
     required this.selected,
     required this.displayId,
     required this.onSelect,
+    this.compact = false,
   });
 
   final int selected;
   final String? displayId;
   final Future<void> Function(int index, String? id) onSelect;
+  final bool compact;
 
   @override
   State<_DisplayMenu> createState() => _DisplayMenuState();
@@ -587,113 +713,127 @@ class _DisplayMenuState extends State<_DisplayMenu> {
             ),
           ),
       ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: ActDeckTheme.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.monitor_rounded,
-              size: 16,
-              color: ActDeckTheme.muted,
-            ),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: const TextStyle(
-                color: ActDeckTheme.text,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+      child: HoverBuilder(
+        builder: (context, hovered) => AnimatedContainer(
+          duration: ActDeckTheme.fast,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+          decoration: BoxDecoration(
+            color: hovered ? ActDeckTheme.surfaceHigh : Colors.transparent,
+            borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.monitor_rounded,
+                size: 16,
+                color: ActDeckTheme.muted,
               ),
-            ),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 16,
-              color: ActDeckTheme.muted,
-            ),
-          ],
+              if (!widget.compact) ...[
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: hovered ? ActDeckTheme.text : ActDeckTheme.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 14,
+                  color: ActDeckTheme.faint,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _TopButton extends StatelessWidget {
-  const _TopButton({
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
     required this.icon,
-    required this.label,
+    required this.tooltip,
     required this.onTap,
-    this.accent,
+    this.label,
+    this.active = false,
   });
 
   final IconData icon;
-  final String label;
+  final String tooltip;
   final VoidCallback onTap;
+  final String? label;
 
   /// Highlights the button when the feature it controls is active.
-  final Color? accent;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
-    final color = accent;
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color ?? ActDeckTheme.text,
-        side: BorderSide(
-          color: color?.withValues(alpha: 0.55) ?? ActDeckTheme.border,
-        ),
-        backgroundColor: color?.withValues(alpha: 0.1),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    return Tooltip(
+      message: tooltip,
+      child: HoverBuilder(
+        builder: (context, hovered) {
+          final foreground = active
+              ? ActDeckTheme.accentBright
+              : (hovered ? ActDeckTheme.text : ActDeckTheme.muted);
+          return PressScale(
+            onTap: onTap,
+            scale: 0.96,
+            child: AnimatedContainer(
+              duration: ActDeckTheme.fast,
+              curve: ActDeckTheme.curve,
+              height: 34,
+              padding: EdgeInsets.symmetric(horizontal: label == null ? 9 : 10),
+              decoration: BoxDecoration(
+                color: active
+                    ? ActDeckTheme.accentSoft
+                    : (hovered ? ActDeckTheme.surfaceHigh : Colors.transparent),
+                borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+                border: Border.all(
+                  color: active
+                      ? ActDeckTheme.accent.withValues(alpha: 0.35)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: foreground),
+                  if (label != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label!,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
+class _ToolDivider extends StatelessWidget {
+  const _ToolDivider();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 8, color: color),
-          const SizedBox(width: 7),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
-            ),
-          ),
-        ],
-      ),
+      width: 1,
+      height: 22,
+      margin: const EdgeInsets.symmetric(horizontal: 7),
+      color: ActDeckTheme.border,
     );
   }
 }

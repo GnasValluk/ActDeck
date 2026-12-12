@@ -232,11 +232,37 @@ class _PreflightDialogState extends State<_PreflightDialog> {
   PreflightReport? _report;
   Set<String>? _displayIds;
   bool _loading = true;
+  bool _testing = false;
+  rust.AudioTestView? _audioTest;
 
   @override
   void initState() {
     super.initState();
     _run();
+  }
+
+  Future<void> _testTone() async {
+    setState(() => _testing = true);
+    try {
+      final result = await widget.controller.testAudioTone();
+      if (!mounted) return;
+      setState(() {
+        _audioTest = result;
+        _testing = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _audioTest = rust.AudioTestView(
+          ok: false,
+          device: '',
+          message: error.toString().replaceFirst('Exception: ', ''),
+          latencyMs: 0,
+          bufferMs: 0,
+        );
+        _testing = false;
+      });
+    }
   }
 
   Future<void> _run() async {
@@ -257,6 +283,123 @@ class _PreflightDialogState extends State<_PreflightDialog> {
           : buildPreflight(snapshot, displayIds: displayIds);
       _loading = false;
     });
+  }
+
+  Widget _audioCard() {
+    final snapshot = widget.controller.snapshot;
+    final test = _audioTest;
+    final available = snapshot?.audioAvailable ?? false;
+    final device = test != null && test.device.isNotEmpty
+        ? test.device
+        : (snapshot?.audioDevice.isNotEmpty ?? false)
+        ? snapshot!.audioDevice
+        : 'Chưa có thiết bị';
+    final ok = test?.ok ?? available;
+    final color = ok ? ActDeckTheme.green : ActDeckTheme.red;
+    final estimated = test == null
+        ? null
+        : (test.latencyMs + test.bufferMs).clamp(0.0, 5000.0);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: ActDeckTheme.panel,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ActDeckTheme.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(Icons.volume_up_rounded, color: color, size: 17),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'Âm thanh',
+                      style: TextStyle(
+                        color: ActDeckTheme.text,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        device,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: color, fontSize: 10),
+                      ),
+                    ),
+                    if (estimated != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '≈ ${estimated.round()} ms',
+                        style: const TextStyle(
+                          color: ActDeckTheme.muted,
+                          fontSize: 9.5,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  test?.message ??
+                      'Phát thử 440 Hz để kiểm tra loa/interface và độ trễ.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: ActDeckTheme.muted,
+                    fontSize: 10,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: _testing ? null : _testTone,
+            icon: _testing
+                ? const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: ActDeckTheme.accent,
+                    ),
+                  )
+                : const Icon(Icons.play_arrow_rounded, size: 16),
+            label: Text(_testing ? 'Đang phát…' : 'Phát thử'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ActDeckTheme.accentBright,
+              side: BorderSide(
+                color: ActDeckTheme.accent.withValues(alpha: 0.4),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              textStyle: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -300,6 +443,8 @@ class _PreflightDialogState extends State<_PreflightDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _audioCard(),
+                      const SizedBox(height: 10),
                       _SummaryCard(report: report),
                       if (report.items.isEmpty)
                         const _AllClear()

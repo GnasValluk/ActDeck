@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../state/engine_controller.dart';
+import '../theme.dart';
 import 'edit_dialogs.dart';
 
 /// File extensions ActDeck can turn into cues.
@@ -115,7 +116,7 @@ Future<void> importMediaPaths(
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Không tìm thấy file media nào trong nội dung được thả'),
-        backgroundColor: Color(0xFF7F1D1D),
+        backgroundColor: ActDeckTheme.errorSurface,
       ),
     );
     return;
@@ -152,8 +153,8 @@ Future<void> importMediaPaths(
     SnackBar(
       content: Text(buffer.toString()),
       backgroundColor: error != null
-          ? const Color(0xFF7F1D1D)
-          : const Color(0xFF14532D),
+          ? ActDeckTheme.errorSurface
+          : ActDeckTheme.successSurface,
     ),
   );
 }

@@ -3,22 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0a0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ActDeck Remote</title>
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0b0f14;
-    --panel: #141b23;
-    --panel-high: #1b2530;
-    --border: #24313d;
-    --text: #e6edf3;
-    --muted: #8b9bab;
-    --accent: #f59e0b;
-    --green: #22c55e;
-    --red: #ef4444;
-    --yellow: #facc15;
+    --bg: #0a0b0d;
+    --panel: #101216;
+    --panel-high: #1d222a;
+    --border: #262b33;
+    --border-strong: #343b46;
+    --text: #f3f4f6;
+    --muted: #9ba3af;
+    --accent: #f9a524;
+    --accent-bright: #ffbe55;
+    --accent-deep: #d9850a;
+    --on-accent: #1a1203;
+    --green: #3fcf8e;
+    --red: #f05d5d;
+    --yellow: #f2c94c;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
@@ -35,14 +39,16 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 16px 10px;
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border);
   }
   .logo {
     width: 34px; height: 34px;
     border-radius: 10px;
     display: grid; place-items: center;
-    font-size: 17px; font-weight: 800; color: #111;
-    background: linear-gradient(135deg, var(--accent), #fb923c);
+    font-size: 17px; font-weight: 800; color: var(--on-accent);
+    background: var(--accent);
+    box-shadow: 0 4px 14px rgba(249,165,36,.18);
   }
   header h1 { margin: 0; font-size: 15px; letter-spacing: -0.2px; }
   header p { margin: 2px 0 0; font-size: 12px; color: var(--muted);
@@ -53,11 +59,23 @@
     padding: 5px 10px; border-radius: 99px;
     border: 1px solid var(--border); color: var(--muted);
   }
-  .status.online { color: var(--green); border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.1); }
-  .status.connecting { color: var(--yellow); border-color: rgba(250,204,21,.4); background: rgba(250,204,21,.08); }
-  .status.offline { color: var(--red); border-color: rgba(239,68,68,.4); background: rgba(239,68,68,.08); }
+  .status.online { color: var(--green); border-color: rgba(63,207,142,.45); background: rgba(63,207,142,.1); }
+  .status.connecting { color: var(--yellow); border-color: rgba(242,201,76,.4); background: rgba(242,201,76,.08); }
+  .status.offline { color: var(--red); border-color: rgba(240,93,93,.4); background: rgba(240,93,93,.08); }
 
-  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 24px; min-height: 0; }
+  main {
+    flex: 1; display: flex; flex-direction: column; gap: 12px;
+    padding: 14px 16px 24px; min-height: 0;
+    animation: rise .32s cubic-bezier(.2,.8,.2,1) both;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    main { animation: none; }
+    button, li { transition: none; }
+  }
 
   .next {
     background: var(--panel);
@@ -75,24 +93,29 @@
     font: inherit; color: var(--text); cursor: pointer;
     border: 1px solid var(--border); background: var(--panel-high);
     border-radius: 12px; min-height: 52px; font-weight: 700; font-size: 15px;
-    transition: transform .06s ease, background .12s ease;
+    transition: transform .1s ease, background .16s ease, border-color .16s ease;
   }
-  button:active { transform: scale(.97); background: #22303d; }
+  button:active { transform: scale(.97); background: #242a33; }
   button:disabled { opacity: .45; }
   .go {
     min-height: 92px; font-size: 30px; letter-spacing: 4px; font-weight: 900;
-    color: #052e16;
-    background: linear-gradient(180deg, #4ade80, var(--green));
-    border: 1px solid #16a34a;
-    box-shadow: 0 10px 30px rgba(34,197,94,.25);
+    color: var(--on-accent);
+    background: var(--accent);
+    border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 10px 30px rgba(249,165,36,.2);
+    transition: transform .12s ease, background .16s ease, box-shadow .16s ease;
   }
-  .go:active { background: linear-gradient(180deg, #22c55e, #16a34a); }
+  .go:active {
+    transform: scale(.97);
+    background: var(--accent-deep);
+    box-shadow: 0 6px 18px rgba(249,165,36,.14);
+  }
   .panic {
-    color: #fecaca; background: rgba(239,68,68,.1);
-    border: 1px solid rgba(239,68,68,.5);
+    color: var(--red); background: rgba(240,93,93,.08);
+    border: 1px solid rgba(240,93,93,.5);
   }
-  .panic:active { background: rgba(239,68,68,.22); }
-  body.panic .go { filter: grayscale(.7); }
+  .panic:active { background: rgba(240,93,93,.2); }
+  body.panic .go { opacity: .45; }
 
   .event {
     margin: 0; min-height: 16px; font-size: 12px; color: var(--muted);
@@ -111,16 +134,17 @@
   }
   li {
     display: flex; align-items: center; gap: 10px;
-    padding: 11px 10px; border-bottom: 1px solid rgba(36,49,61,.65);
+    padding: 11px 10px; border-bottom: 1px solid rgba(38,43,51,.7);
     font-size: 14px; cursor: pointer;
+    transition: background .16s ease, box-shadow .16s ease;
   }
   li .idx { width: 22px; flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   li .act { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
   li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   li .dur { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  li.selected { background: rgba(245,158,11,.1); box-shadow: inset 3px 0 0 var(--accent); }
-  li.playing { background: rgba(34,197,94,.12); box-shadow: inset 3px 0 0 var(--green); }
-  li.playing .nm { color: #bbf7d0; }
+  li.selected { background: rgba(249,165,36,.1); box-shadow: inset 3px 0 0 var(--accent); }
+  li.playing { background: rgba(63,207,142,.12); box-shadow: inset 3px 0 0 var(--green); }
+  li.playing .nm { color: #bff5dc; }
   li.done { opacity: .5; }
 
   .login {
@@ -143,9 +167,11 @@
   }
   .login input:focus { outline: none; border-color: var(--accent); }
   .login button {
-    background: linear-gradient(180deg, var(--accent), #ea8a00);
-    color: #1a1206; border: none; min-height: 48px;
+    background: var(--accent);
+    color: var(--on-accent); border: 1px solid rgba(255,255,255,.14);
+    min-height: 48px;
   }
+  .login button:active { background: var(--accent-deep); }
   .error { color: var(--red); font-size: 12px; min-height: 14px; }
 </style>
 </head>
@@ -156,7 +182,7 @@
     <h1>ActDeck Remote</h1>
     <p id="show-name">Chưa kết nối</p>
   </div>
-  <span id="status" class="status off">OFFLINE</span>
+  <span id="status" class="status offline">OFFLINE</span>
 </header>
 
 <main>
@@ -257,7 +283,7 @@
 
   function connect() {
     if (!token) {
-      setStatus('off', 'OFFLINE');
+      setStatus('offline', 'OFFLINE');
       showLogin('');
       return;
     }
@@ -289,7 +315,7 @@
     ws.onclose = function () {
       if (socket === ws) socket = null;
       if (failedOpens >= 2) {
-        setStatus('off', 'OFFLINE');
+        setStatus('offline', 'OFFLINE');
         showLogin('Mã kết nối không đúng hoặc phiên đã tắt.');
         return;
       }
@@ -311,7 +337,7 @@
       socket.send(JSON.stringify(command));
       return true;
     }
-    setStatus('off', 'OFFLINE');
+    setStatus('offline', 'OFFLINE');
     return false;
   }
 

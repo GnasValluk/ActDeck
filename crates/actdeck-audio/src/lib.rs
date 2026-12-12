@@ -413,6 +413,17 @@ enum Command {
     FadeOutAll {
         duration_ms: u64,
     },
+    /// Fade out every voice except `keep` over `duration_ms` (crossfade).
+    CrossfadeExcept {
+        keep: String,
+        duration_ms: u64,
+    },
+    /// Lower all voices in `ducked` to `level` gain, smoothly. Voices not in
+    /// the list return to full volume.
+    Duck {
+        ducked: Vec<String>,
+        level: f64,
+    },
     SetVolume {
         id: String,
         volume: f64,
@@ -423,6 +434,10 @@ enum Command {
         path: PathBuf,
     },
     ClearPreload,
+    /// Play a short sine tone to verify the output path end to end.
+    TestTone {
+        requested_at: Instant,
+    },
 }
 
 /// Handle to the audio thread. Cheap to clone? No: it is used behind a mutex.
@@ -492,6 +507,23 @@ impl AudioEngine {
         self.send(Command::FadeOutAll { duration_ms });
     }
 
+    /// Fade every active voice except `keep` out, so a new cue can fade in on
+    /// top of the old one (crossfade).
+    pub fn crossfade_except(&self, keep: &str, duration_ms: u64) {
+        self.send(Command::CrossfadeExcept {
+            keep: keep.to_string(),
+            duration_ms,
+        });
+    }
+
+    /// Duck every voice in `ducked` to `level` (0..1) and restore the others.
+    pub fn duck(&self, ducked: &BTreeSet<String>, level: f64) {
+        self.send(Command::Duck {
+            ducked: ducked.iter().cloned().collect(),
+            level,
+        });
+    }
+
     pub fn set_volume(&self, id: &str, volume: f64) {
         self.send(Command::SetVolume {
             id: id.to_string(),
@@ -510,6 +542,20 @@ impl AudioEngine {
     /// Drop the cached track, e.g. when the next cue changes to non-audio.
     pub fn clear_preload(&self) {
         self.send(Command::ClearPreload);
+    }
+
+    /// Play a short 440 Hz tone so the operator can confirm the speakers or
+    /// the interface feed actually carry ActDeck audio. Returns `false` when
+    /// the audio thread is unavailable.
+    pub fn test_tone(&self) -> bool {
+        match &self.tx {
+            Some(tx) => tx
+                .send(Command::TestTone {
+                    requested_at: Instant::now(),
+                })
+                .is_ok(),
+            None => false,
+        }
     }
 
     pub fn is_playing(&self, id: &str) -> bool {
@@ -619,6 +665,10 @@ struct Voice {
     /// When the engine expects this cue to end (used for fade-out scheduling).
     end_at: Option<Instant>,
     fade_out_secs: f64,
+    /// Smooth gain target/current value used for ducking.
+    target_scale: f32,
+    gain_scale: f32,
+    applied_volume: f32,
     finished: bool,
 }
 
@@ -665,22 +715,33 @@ impl Voice {
                 (now.saturating_duration_since(fade.started).as_secs_f64() / fade.duration_secs)
                     .clamp(0.0, 1.0)
             };
-            let gain = fade.from * (progress as f32 * std::f32::consts::FRAC_PI_2).cos();
-            self.player.set_volume(self.base_volume * gain);
             if progress >= 1.0 {
                 self.player.stop();
                 self.finished = true;
+                return;
             }
-            return;
-        }
-
-        if let Some(end_at) = self.end_at {
+        } else if let Some(end_at) = self.end_at {
             if self.fade_out_secs > 0.0 {
                 let remaining = end_at.saturating_duration_since(now).as_secs_f64();
                 if remaining <= self.fade_out_secs {
                     self.start_fade_out(now, self.fade_out_secs);
                 }
             }
+        }
+
+        // Ducking ramps over a few audio cycles instead of jumping, which
+        // would click on stage.
+        let delta = self.target_scale - self.gain_scale;
+        if delta.abs() > 0.001 {
+            self.gain_scale += delta * 0.18;
+        } else {
+            self.gain_scale = self.target_scale;
+        }
+
+        let volume = self.base_volume * self.current_gain(now) * self.gain_scale;
+        if (volume - self.applied_volume).abs() > 0.001 {
+            self.player.set_volume(volume);
+            self.applied_volume = volume;
         }
     }
 }
@@ -829,6 +890,9 @@ fn handle_command(
                             fade: None,
                             end_at,
                             fade_out_secs: options.fade_out_secs.max(0.0),
+                            target_scale: 1.0,
+                            gain_scale: 1.0,
+                            applied_volume: base_volume,
                             finished: false,
                         },
                     );
@@ -881,12 +945,26 @@ fn handle_command(
                 voice.start_fade_out(now, duration_secs);
             }
         }
+        Command::CrossfadeExcept { keep, duration_ms } => {
+            let now = Instant::now();
+            let duration_secs = duration_ms as f64 / 1000.0;
+            for (id, voice) in voices.iter_mut() {
+                if id != &keep {
+                    voice.start_fade_out(now, duration_secs);
+                }
+            }
+        }
+        Command::Duck { ducked, level } => {
+            let level = level.clamp(0.0, 1.0) as f32;
+            let ducked: BTreeSet<String> = ducked.into_iter().collect();
+            for (id, voice) in voices.iter_mut() {
+                voice.target_scale = if ducked.contains(id) { level } else { 1.0 };
+            }
+        }
         Command::SetVolume { id, volume } => {
             if let Some(voice) = voices.get_mut(&id) {
                 voice.base_volume = volume.clamp(0.0, 1.0) as f32;
-                if voice.fade.is_none() {
-                    voice.player.set_volume(voice.base_volume);
-                }
+                voice.applied_volume = -1.0;
             }
         }
         Command::Preload { path } => {
@@ -905,6 +983,20 @@ fn handle_command(
             preload.requested = None;
             preload.pending = None;
             preload.loaded = None;
+        }
+        Command::TestTone { requested_at } => {
+            use rodio::source::SineWave;
+            mixer.add(
+                SineWave::new(440.0)
+                    .take_duration(Duration::from_millis(650))
+                    .amplify(0.18),
+            );
+            if let Ok(mut latency) = shared.latency_ms.lock() {
+                *latency = requested_at.elapsed().as_secs_f64() * 1000.0;
+            }
+            if let Ok(mut error) = shared.error.lock() {
+                *error = None;
+            }
         }
     }
 }

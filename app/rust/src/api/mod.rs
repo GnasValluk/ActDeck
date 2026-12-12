@@ -13,8 +13,8 @@ use std::time::Instant;
 use actdeck_audio::{AudioEngine, PlayOptions};
 use actdeck_core::{
     Act, ActSnapshot as CoreActSnapshot, Cue, CueKind, CueSnapshot as CoreCueSnapshot,
-    DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot,
-    PadSnapshot as CorePadSnapshot, Show,
+    DeckPageSnapshot as CoreDeckPageSnapshot, Engine, EngineSnapshot, FollowMode,
+    PadSnapshot as CorePadSnapshot, Show, TriggerMode,
 };
 use actdeck_remote::{
     RemoteCommand, RemoteCue, RemoteHub, RemoteServer, RemoteState, DEFAULT_PORT,
@@ -686,6 +686,420 @@ pub fn add_cue(
     Ok(respond(&engine, now))
 }
 
+/// Create a `Group` cue that starts every selected cue at the same instant.
+pub fn add_group(
+    act_id: Option<String>,
+    name: String,
+    cue_ids: Vec<String>,
+) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let name = name.trim();
+    let mut engine = lock_engine();
+    let members: Vec<String> = cue_ids
+        .into_iter()
+        .filter(|id| engine.show().find_cue(id).is_some())
+        .collect();
+    if members.is_empty() {
+        return Err("Chọn ít nhất một cue cho nhóm.".to_string());
+    }
+    let title = if name.is_empty() {
+        format!("Nhóm {}", members.len())
+    } else {
+        name.to_string()
+    };
+    let cue = Cue::group(title, members);
+
+    let target = act_id
+        .filter(|id| !id.is_empty())
+        .filter(|id| engine.show().acts.iter().any(|act| &act.id == id))
+        .or_else(|| engine.show().acts.last().map(|act| act.id.clone()));
+    let target = match target {
+        Some(id) => id,
+        None => engine.add_act("Tiết mục 1"),
+    };
+    let cue_id = engine
+        .add_cue(&target, cue, None)
+        .ok_or_else(|| "Không thêm được nhóm vào act.".to_string())?;
+    engine.select(&cue_id);
+    sync_preload(&engine);
+    Ok(respond(&engine, now))
+}
+
+/// Import a cue list from a CSV file.
+///
+/// Supported columns (header optional): `act,name,file,duration,kind,text`.
+/// `file` may be absolute or relative to the CSV; media is copied into the show
+/// package. Rows without a file can create `wait`, `text`, `note` or `stop`
+/// cues. Existing acts are matched by name, otherwise a new act is created.
+pub fn import_csv(act_id: Option<String>, path: String) -> Result<SnapshotView, String> {
+    let now = now_ms();
+    let csv_path = PathBuf::from(path.trim());
+    if !csv_path.is_file() {
+        return Err(format!("Không tìm thấy file CSV: {}", csv_path.display()));
+    }
+    let bytes = std::fs::read(&csv_path).map_err(|error| error.to_string())?;
+    let content = String::from_utf8_lossy(&bytes);
+    let content = content.trim_start_matches('\u{feff}');
+    let rows = parse_csv(content);
+    if rows.is_empty() {
+        return Err("File CSV trống.".to_string());
+    }
+
+    let root = SHOW_ROOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        .ok_or_else(|| {
+            "Chưa có show package. Tạo show mới (hoặc lưu show) trước khi import.".to_string()
+        })?;
+    let package = ShowPackage::open(&root).map_err(|error| error.to_string())?;
+    let base_dir = csv_path.parent().unwrap_or(&root);
+
+    let mut engine = lock_engine();
+    let default_act = act_id
+        .filter(|id| !id.is_empty())
+        .filter(|id| engine.show().acts.iter().any(|act| &act.id == id))
+        .or_else(|| engine.show().acts.last().map(|act| act.id.clone()));
+    let default_act = match default_act {
+        Some(id) => id,
+        None => engine.add_act("Tiết mục 1"),
+    };
+
+    let mut imported = 0usize;
+    let mut last_cue = None;
+    for (index, row) in rows.iter().enumerate() {
+        if row.iter().all(|cell| cell.trim().is_empty()) {
+            continue;
+        }
+        let lower: Vec<String> = row.iter().map(|cell| cell.trim().to_lowercase()).collect();
+        if index == 0
+            && lower.iter().any(|cell| {
+                matches!(
+                    cell.as_str(),
+                    "act" | "name" | "file" | "media" | "tên" | "tập tin"
+                )
+            })
+        {
+            continue;
+        }
+        let cell = |index: usize| row.get(index).map(|value| value.trim()).unwrap_or("");
+        let act_name = cell(0);
+        let name = cell(1);
+        let file = cell(2);
+        let duration = cell(3).replace(',', ".").parse::<f64>().ok();
+        let kind_label = cell(4).to_lowercase();
+        let text = cell(5);
+
+        let target = if act_name.is_empty() {
+            default_act.clone()
+        } else if let Some(act) = engine.show().acts.iter().find(|act| act.name == act_name) {
+            act.id.clone()
+        } else {
+            engine.add_act(act_name)
+        };
+
+        let source = if file.is_empty() {
+            None
+        } else {
+            let candidate = PathBuf::from(file);
+            Some(if candidate.is_absolute() {
+                candidate
+            } else {
+                base_dir.join(candidate)
+            })
+        };
+
+        let cue = if let Some(source) = source.filter(|source| source.is_file()) {
+            let kind = CueKind::from_media_path(&source.to_string_lossy())
+                .ok_or_else(|| format!("Định dạng chưa hỗ trợ: {}", source.display()))?;
+            let probed = actdeck_media::probe_duration(&source).ok().flatten();
+            let relative = package
+                .import_media(&source)
+                .map_err(|error| error.to_string())?;
+            let base_name = if name.is_empty() {
+                source
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("Media")
+                    .to_string()
+            } else {
+                name.to_string()
+            };
+            let mut cue = Cue::new(kind, base_name).with_media(relative);
+            if let Some(secs) = duration.or(probed) {
+                cue.params.duration_sec = Some(secs.max(0.0));
+            }
+            if kind == CueKind::Text && !text.is_empty() {
+                cue.params.text = Some(text.to_string());
+            }
+            cue
+        } else {
+            match kind_label.as_str() {
+                "wait" | "chờ" => Cue::wait(
+                    if name.is_empty() { "Chờ" } else { name },
+                    duration.unwrap_or(5.0),
+                ),
+                "text" | "chữ" | "lời" => {
+                    let body = if text.is_empty() { name } else { text };
+                    if body.is_empty() {
+                        continue;
+                    }
+                    Cue::text(if name.is_empty() { body } else { name }, body)
+                }
+                "note" | "ghi chú" => {
+                    let mut cue = Cue::note(if name.is_empty() { "Ghi chú" } else { name });
+                    cue.notes = if text.is_empty() {
+                        name.to_string()
+                    } else {
+                        text.to_string()
+                    };
+                    cue
+                }
+                "stop" | "dừng" => {
+                    Cue::new(CueKind::Stop, if name.is_empty() { "Dừng" } else { name })
+                }
+                "" => continue,
+                other => return Err(format!("Loại cue chưa hỗ trợ trong CSV: {other}")),
+            }
+        };
+
+        let cue_id = engine
+            .add_cue(&target, cue, None)
+            .ok_or_else(|| "Không thêm được cue từ CSV.".to_string())?;
+        last_cue = Some(cue_id);
+        imported += 1;
+    }
+
+    if imported == 0 {
+        return Err("CSV không có dòng cue hợp lệ.".to_string());
+    }
+    if let Some(cue_id) = last_cue {
+        engine.select(&cue_id);
+    }
+    sync_preload(&engine);
+    let mut view = respond(&engine, now);
+    view.last_event = format!("Đã import {imported} cue từ CSV.");
+    Ok(view)
+}
+
+/// Minimal RFC-4180-ish CSV parser: quotes, escaped quotes and CRLF.
+fn parse_csv(content: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = content.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ',' if !quoted => {
+                row.push(cell.trim().to_string());
+                cell.clear();
+            }
+            '\n' if !quoted => {
+                row.push(cell.trim_end_matches('\r').trim().to_string());
+                cell.clear();
+                if !row.is_empty() {
+                    rows.push(std::mem::take(&mut row));
+                }
+            }
+            '\r' if !quoted => {}
+            _ => cell.push(ch),
+        }
+    }
+    if !cell.is_empty() || !row.is_empty() {
+        row.push(cell.trim().to_string());
+        rows.push(row);
+    }
+    rows
+}
+
+/// Export a printable run-sheet PDF for the MC and backstage crew.
+///
+/// The sheet lists every act and cue with its kind, length and notes. We embed
+/// a system TrueType font so Vietnamese names and lyrics print correctly.
+pub fn export_run_sheet(path: String) -> Result<String, String> {
+    let target = PathBuf::from(path.trim());
+    if target.as_os_str().is_empty() {
+        return Err("Chưa chọn đường dẫn PDF.".to_string());
+    }
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+    }
+    let engine = lock_engine();
+    write_run_sheet(engine.show(), &target)?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+fn write_run_sheet(show: &Show, target: &std::path::Path) -> Result<(), String> {
+    use genpdf::style::Style;
+    use genpdf::{elements, Element};
+
+    let (act_count, cue_count, total_secs) =
+        show.acts
+            .iter()
+            .fold((0usize, 0usize, 0.0f64), |(acts, cues, secs), act| {
+                let act_secs: f64 = act.cues.iter().map(Cue::duration_secs).sum();
+                (acts + 1, cues + act.cues.len(), secs + act_secs)
+            });
+
+    let mut doc = genpdf::Document::new(load_run_sheet_fonts()?);
+    doc.set_title(format!("Run sheet · {}", show.name));
+    doc.set_font_size(10);
+    doc.set_line_spacing(1.25);
+    let mut decorator = genpdf::SimplePageDecorator::new();
+    decorator.set_margins(14);
+    decorator.set_header(|page| {
+        elements::Paragraph::new(format!("ActDeck · run sheet · trang {page}"))
+            .styled(Style::new().with_font_size(8))
+    });
+    doc.set_page_decorator(decorator);
+
+    doc.push(
+        elements::Paragraph::new(show.name.clone()).styled(Style::new().bold().with_font_size(22)),
+    );
+    doc.push(
+        elements::Paragraph::new(format!(
+            "{act_count} tiết mục · {cue_count} cue · khoảng {} phút",
+            (total_secs / 60.0).ceil() as u32
+        ))
+        .styled(Style::new().italic().with_font_size(10)),
+    );
+    doc.push(elements::Break::new(1));
+
+    for (act_index, act) in show.acts.iter().enumerate() {
+        doc.push(
+            elements::Paragraph::new(format!("{}. {}", act_index + 1, act.name))
+                .styled(Style::new().bold().with_font_size(14)),
+        );
+        if !act.notes.trim().is_empty() {
+            doc.push(
+                elements::Paragraph::new(act.notes.clone())
+                    .styled(Style::new().italic().with_font_size(9)),
+            );
+        }
+        doc.push(elements::Break::new(0.5));
+
+        let mut table = elements::TableLayout::new(vec![1, 5, 2, 2, 6]);
+        table.set_cell_decorator(elements::FrameCellDecorator::new(true, true, false));
+        table
+            .row()
+            .element(cell("#", true))
+            .element(cell("Cue", true))
+            .element(cell("Loại", true))
+            .element(cell("Dài", true))
+            .element(cell("Ghi chú", true))
+            .push()
+            .map_err(|error| error.to_string())?;
+
+        for (cue_index, cue) in act.cues.iter().enumerate() {
+            let mut note = cue.notes.trim().to_string();
+            if note.is_empty() {
+                note = match cue.kind {
+                    CueKind::Group => cue
+                        .params
+                        .group
+                        .iter()
+                        .filter_map(|id| show.find_cue(id))
+                        .map(|member| member.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    _ => cue
+                        .params
+                        .text
+                        .as_deref()
+                        .unwrap_or("")
+                        .replace('\n', " / "),
+                };
+            }
+            table
+                .row()
+                .element(cell(&(cue_index + 1).to_string(), false))
+                .element(cell(&cue.name, false))
+                .element(cell(cue.kind.label(), false))
+                .element(cell(&format_secs(cue.duration_secs()), false))
+                .element(cell(&note, false))
+                .push()
+                .map_err(|error| error.to_string())?;
+        }
+        doc.push(table);
+        doc.push(elements::Break::new(1));
+    }
+
+    doc.render_to_file(target)
+        .map_err(|error| format!("Không ghi được PDF: {error}"))?;
+    Ok(())
+}
+
+fn cell(text: &str, header: bool) -> impl genpdf::Element {
+    use genpdf::Element;
+    let style = if header {
+        genpdf::style::Style::new().bold()
+    } else {
+        genpdf::style::Style::new()
+    };
+    genpdf::elements::Paragraph::new(text.to_string()).styled(style)
+}
+
+fn format_secs(secs: f64) -> String {
+    let total = secs.max(0.0).round() as u64;
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
+/// Load a TrueType family with Vietnamese coverage from the operating system.
+fn load_run_sheet_fonts() -> Result<genpdf::fonts::FontFamily<genpdf::fonts::FontData>, String> {
+    let candidates: &[(&str, &str, &str, &str)] = &[
+        (
+            r"C:\Windows\Fonts\arial.ttf",
+            r"C:\Windows\Fonts\arialbd.ttf",
+            r"C:\Windows\Fonts\ariali.ttf",
+            r"C:\Windows\Fonts\arialbi.ttf",
+        ),
+        (
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf",
+        ),
+        (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+        ),
+        (
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
+        ),
+    ];
+    for (regular, bold, italic, bold_italic) in candidates {
+        if !std::path::Path::new(regular).is_file() {
+            continue;
+        }
+        let load =
+            |path: &str| genpdf::fonts::FontData::load(path, None).map_err(|e| e.to_string());
+        let regular = load(regular)?;
+        let bold = load(bold).unwrap_or_else(|_| regular.clone());
+        let italic = load(italic).unwrap_or_else(|_| regular.clone());
+        let bold_italic = load(bold_italic).unwrap_or_else(|_| bold.clone());
+        return Ok(genpdf::fonts::FontFamily {
+            regular,
+            bold,
+            italic,
+            bold_italic,
+        });
+    }
+    Err("Không tìm thấy font hệ thống để xuất PDF.".to_string())
+}
+
 /// Fields the inspector can edit on an existing cue.
 pub struct CueEditView {
     pub name: String,
@@ -700,6 +1114,23 @@ pub struct CueEditView {
     pub notes: String,
     pub text: Option<String>,
     pub hotkey: Option<String>,
+    /// Fade other audio out over this many seconds when the cue starts.
+    pub crossfade_sec: f64,
+    /// Lower other audio while this cue plays.
+    pub duck_others: bool,
+    pub duck_level: f64,
+    /// Render text as a lower-third bar.
+    pub lower_third: bool,
+    /// Child cues for a group.
+    pub group: Vec<String>,
+    /// `manual` or `auto_continue`.
+    pub trigger_mode: String,
+    /// Seconds to wait before auto-continuing.
+    pub trigger_delay_sec: f64,
+    /// `none` or `auto_follow`.
+    pub follow_mode: String,
+    /// Seconds to wait after the cue finishes before auto-following.
+    pub follow_delay_sec: f64,
 }
 
 /// Apply inspector edits to a cue. Blank name/notes are ignored or cleared as
@@ -743,6 +1174,30 @@ pub fn update_cue(cue_id: String, edit: CueEditView) -> SnapshotView {
             .hotkey
             .map(|key| key.trim().to_ascii_uppercase())
             .filter(|key| !key.is_empty());
+        cue.params.crossfade_sec = edit.crossfade_sec.clamp(0.0, 30.0);
+        cue.params.duck_others = edit.duck_others;
+        cue.params.duck_level = edit.duck_level.clamp(0.0, 1.0);
+        cue.params.lower_third = edit.lower_third;
+        cue.trigger.mode = if edit.trigger_mode == "auto_continue" {
+            TriggerMode::AutoContinue
+        } else {
+            TriggerMode::Manual
+        };
+        cue.trigger.delay = edit.trigger_delay_sec.clamp(0.0, 86_400.0);
+        cue.follow_up.mode = if edit.follow_mode == "auto_follow" {
+            FollowMode::AutoFollow
+        } else {
+            FollowMode::None
+        };
+        cue.follow_up.delay = edit.follow_delay_sec.clamp(0.0, 86_400.0);
+        if cue.kind == CueKind::Group {
+            let self_id = cue.id.clone();
+            cue.params.group = edit
+                .group
+                .into_iter()
+                .filter(|id| !id.is_empty() && id != &self_id)
+                .collect();
+        }
     }
     sync_preload(&engine);
     respond(&engine, now)
@@ -756,6 +1211,107 @@ pub fn delete_cue(cue_id: String) -> SnapshotView {
     sync_audio(&mut engine, now);
     sync_preload(&engine);
     respond(&engine, now)
+}
+
+/// Add an empty deck page. Returns the updated snapshot.
+pub fn add_deck_page(name: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.add_deck_page(name);
+    respond(&engine, now)
+}
+
+/// Rename a deck page.
+pub fn rename_deck_page(page_id: String, name: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.rename_deck_page(&page_id, name);
+    respond(&engine, now)
+}
+
+/// Delete a deck page (the last page is kept).
+pub fn delete_deck_page(page_id: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.delete_deck_page(&page_id);
+    respond(&engine, now)
+}
+
+/// Create or update a deck pad. `pad_id` empty creates a new pad.
+pub fn set_pad(
+    page_id: String,
+    pad_id: Option<String>,
+    label: String,
+    cue_id: Option<String>,
+) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.set_pad(
+        &page_id,
+        pad_id.as_deref().filter(|id| !id.is_empty()),
+        &label,
+        cue_id.as_deref().filter(|id| !id.is_empty()),
+    );
+    respond(&engine, now)
+}
+
+/// Remove a pad from the deck.
+pub fn delete_pad(pad_id: String) -> SnapshotView {
+    let now = now_ms();
+    let mut engine = lock_engine();
+    engine.delete_pad(&pad_id);
+    respond(&engine, now)
+}
+
+/// Result of the preflight audio test tone.
+pub struct AudioTestView {
+    pub ok: bool,
+    pub device: String,
+    pub message: String,
+    /// Time from the request to the source being queued on the audio thread.
+    pub latency_ms: f64,
+    /// Approximate device buffer latency.
+    pub buffer_ms: f64,
+}
+
+/// Play a short 440 Hz tone so the operator can confirm the output path, and
+/// report the device name plus measured queue and buffer latency.
+pub fn test_audio_tone() -> AudioTestView {
+    let before = AUDIO.status();
+    if !before.available {
+        return AudioTestView {
+            ok: false,
+            device: before.device,
+            message: before
+                .error
+                .unwrap_or_else(|| "Chưa mở được thiết bị âm thanh.".to_string()),
+            latency_ms: 0.0,
+            buffer_ms: before.buffer_ms,
+        };
+    }
+
+    let queued = AUDIO.test_tone();
+    // Let the audio thread pick the tone up before reading the measurement.
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    let after = AUDIO.status();
+    let ok = queued && after.available && after.error.is_none();
+    let message = if ok {
+        format!(
+            "Đã phát thử 440 Hz. Trễ xếp hàng {:.0} ms + buffer {:.0} ms.",
+            after.start_latency_ms, after.buffer_ms
+        )
+    } else {
+        after
+            .error
+            .unwrap_or_else(|| "Không phát được tiếng thử.".to_string())
+    };
+    AudioTestView {
+        ok,
+        device: after.device,
+        message,
+        latency_ms: after.start_latency_ms,
+        buffer_ms: after.buffer_ms,
+    }
 }
 
 /// Save the current show into an `.actdeck` package directory.
@@ -906,6 +1462,7 @@ struct PlayRequest {
     id: String,
     path: PathBuf,
     options: PlayOptions,
+    crossfade_sec: f64,
 }
 
 /// Keep the audio thread in sync with the cue engine:
@@ -964,22 +1521,70 @@ fn sync_audio(engine: &mut Engine, now_ms: u32) {
             path,
             options: PlayOptions {
                 volume: cue.params.volume,
-                fade_in_secs: cue.params.fade_in,
+                // A crossfade fades the new voice in even when the cue does
+                // not set its own fade-in.
+                fade_in_secs: if cue.params.fade_in > 0.0 {
+                    cue.params.fade_in
+                } else {
+                    cue.params.crossfade_sec
+                },
                 fade_out_secs: cue.params.fade_out,
                 start_secs,
                 duration_secs,
                 looped: cue.params.looped,
             },
+            crossfade_sec: cue.params.crossfade_sec,
         });
     }
     drop(attempted);
 
+    let mut crossfade: Option<(String, u64)> = None;
     for request in requests {
         if let Some(duration_secs) = request.options.duration_secs {
             engine.set_playing_duration(&request.id, duration_secs);
         }
+        if request.crossfade_sec > 0.0 && crossfade.is_none() {
+            crossfade = Some((
+                request.id.clone(),
+                (request.crossfade_sec * 1000.0).round() as u64,
+            ));
+        }
         AUDIO.play(&request.id, &request.path, request.options);
     }
+
+    // A cue with crossfade fades every older voice instead of cutting it.
+    if let Some((keep, duration_ms)) = crossfade {
+        AUDIO.crossfade_except(&keep, duration_ms);
+    }
+
+    // Duck every other audio voice while a ducking cue is active. Sending the
+    // absolute level every sync keeps the ramp stable (no compounding).
+    let mut duck_level: Option<f64> = None;
+    let mut exempt: BTreeSet<String> = BTreeSet::new();
+    for id in &active {
+        let Some(cue) = engine.show().find_cue(id) else {
+            continue;
+        };
+        if cue.params.duck_others {
+            exempt.insert(id.clone());
+            duck_level = Some(duck_level.map_or(cue.params.duck_level, |level: f64| {
+                level.min(cue.params.duck_level)
+            }));
+        }
+    }
+    let ducked: BTreeSet<String> = active
+        .iter()
+        .filter(|id| !exempt.contains(*id))
+        .filter(|id| {
+            engine
+                .show()
+                .find_cue(id)
+                .map(|cue| cue.kind == CueKind::Audio)
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect();
+    AUDIO.duck(&ducked, duck_level.unwrap_or(1.0));
 
     AUDIO.retain(&keep);
 }
@@ -1051,7 +1656,19 @@ pub struct CueView {
     pub start_sec: f64,
     pub end_sec: Option<f64>,
     pub looped: bool,
+    pub crossfade_sec: f64,
+    pub duck_others: bool,
+    pub duck_level: f64,
+    pub lower_third: bool,
+    pub group: Vec<String>,
+    pub group_names: Vec<String>,
+    pub lyrics: Vec<String>,
+    pub lyric_index: i32,
     pub trigger_label: String,
+    pub trigger_mode: String,
+    pub trigger_delay_sec: f64,
+    pub follow_mode: String,
+    pub follow_delay_sec: f64,
     pub is_next: bool,
 }
 
@@ -1154,7 +1771,19 @@ fn cue_view(cue: CoreCueSnapshot) -> CueView {
         start_sec: cue.start_sec,
         end_sec: cue.end_sec,
         looped: cue.looped,
+        crossfade_sec: cue.crossfade_sec,
+        duck_others: cue.duck_others,
+        duck_level: cue.duck_level,
+        lower_third: cue.lower_third,
+        group: cue.group,
+        group_names: cue.group_names,
+        lyrics: cue.lyrics,
+        lyric_index: cue.lyric_index,
         trigger_label: cue.trigger_label,
+        trigger_mode: cue.trigger_mode,
+        trigger_delay_sec: cue.trigger_delay_sec,
+        follow_mode: cue.follow_mode,
+        follow_delay_sec: cue.follow_delay_sec,
         is_next: cue.is_next,
     }
 }
@@ -1271,5 +1900,36 @@ mod remote_tests {
             std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
             "the port is still open after remote_stop"
         );
+    }
+
+    #[test]
+    fn run_sheet_durations_are_mm_ss() {
+        assert_eq!(format_secs(0.0), "0:00");
+        assert_eq!(format_secs(65.4), "1:05");
+    }
+
+    #[test]
+    fn csv_parser_handles_quotes_and_crlf() {
+        let rows = parse_csv("act,name\r\n\"Act, 1\",\"Hello \"\"world\"\"\"\r\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], vec!["act", "name"]);
+        assert_eq!(rows[1], vec!["Act, 1", "Hello \"world\""]);
+    }
+
+    #[test]
+    fn run_sheet_pdf_is_written_when_a_system_font_exists() {
+        if load_run_sheet_fonts().is_err() {
+            return;
+        }
+        let path = std::env::temp_dir().join(format!(
+            "actdeck-runsheet-{}-{:?}.pdf",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        write_run_sheet(&Show::demo(), &path).expect("write run-sheet PDF");
+        let bytes = std::fs::read(&path).expect("read run-sheet PDF");
+        assert!(bytes.len() > 1000, "PDF looks empty: {} bytes", bytes.len());
+        assert_eq!(&bytes[..5], b"%PDF-");
+        let _ = std::fs::remove_file(path);
     }
 }

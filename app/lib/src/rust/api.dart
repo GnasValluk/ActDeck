@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `act_view`, `apply_remote_command`, `clear_attempted`, `clear_probed`, `cue_view`, `deck_view`, `inactive`, `info`, `lock_engine`, `now_ms`, `pad_view`, `panic_engine`, `publish_remote_to`, `publish_remote`, `remote_state`, `resolve_media`, `respond`, `round_half`, `snapshot_view`, `spawn_remote_pump`, `sync_audio`, `sync_preload`, `sync_probed_durations`
+// These functions are ignored because they are not marked as `pub`: `act_view`, `apply_remote_command`, `cell`, `clear_attempted`, `clear_probed`, `cue_view`, `deck_view`, `format_secs`, `inactive`, `info`, `load_run_sheet_fonts`, `lock_engine`, `now_ms`, `pad_view`, `panic_engine`, `parse_csv`, `publish_remote_to`, `publish_remote`, `remote_state`, `resolve_media`, `respond`, `round_half`, `snapshot_view`, `spawn_remote_pump`, `sync_audio`, `sync_preload`, `sync_probed_durations`, `write_run_sheet`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlayRequest`, `RemoteSession`
 
 /// App / core version shown in Settings.
@@ -123,6 +123,33 @@ Future<SnapshotView> addCue({
   text: text,
 );
 
+/// Create a `Group` cue that starts every selected cue at the same instant.
+Future<SnapshotView> addGroup({
+  String? actId,
+  required String name,
+  required List<String> cueIds,
+}) => RustLib.instance.api.crateApiAddGroup(
+  actId: actId,
+  name: name,
+  cueIds: cueIds,
+);
+
+/// Import a cue list from a CSV file.
+///
+/// Supported columns (header optional): `act,name,file,duration,kind,text`.
+/// `file` may be absolute or relative to the CSV; media is copied into the show
+/// package. Rows without a file can create `wait`, `text`, `note` or `stop`
+/// cues. Existing acts are matched by name, otherwise a new act is created.
+Future<SnapshotView> importCsv({String? actId, required String path}) =>
+    RustLib.instance.api.crateApiImportCsv(actId: actId, path: path);
+
+/// Export a printable run-sheet PDF for the MC and backstage crew.
+///
+/// The sheet lists every act and cue with its kind, length and notes. We embed
+/// a system TrueType font so Vietnamese names and lyrics print correctly.
+Future<String> exportRunSheet({required String path}) =>
+    RustLib.instance.api.crateApiExportRunSheet(path: path);
+
 /// Apply inspector edits to a cue. Blank name/notes are ignored or cleared as
 /// appropriate; the change is picked up by the next autosave.
 Future<SnapshotView> updateCue({
@@ -133,6 +160,42 @@ Future<SnapshotView> updateCue({
 /// Delete one cue from the show.
 Future<SnapshotView> deleteCue({required String cueId}) =>
     RustLib.instance.api.crateApiDeleteCue(cueId: cueId);
+
+/// Add an empty deck page. Returns the updated snapshot.
+Future<SnapshotView> addDeckPage({required String name}) =>
+    RustLib.instance.api.crateApiAddDeckPage(name: name);
+
+/// Rename a deck page.
+Future<SnapshotView> renameDeckPage({
+  required String pageId,
+  required String name,
+}) => RustLib.instance.api.crateApiRenameDeckPage(pageId: pageId, name: name);
+
+/// Delete a deck page (the last page is kept).
+Future<SnapshotView> deleteDeckPage({required String pageId}) =>
+    RustLib.instance.api.crateApiDeleteDeckPage(pageId: pageId);
+
+/// Create or update a deck pad. `pad_id` empty creates a new pad.
+Future<SnapshotView> setPad({
+  required String pageId,
+  String? padId,
+  required String label,
+  String? cueId,
+}) => RustLib.instance.api.crateApiSetPad(
+  pageId: pageId,
+  padId: padId,
+  label: label,
+  cueId: cueId,
+);
+
+/// Remove a pad from the deck.
+Future<SnapshotView> deletePad({required String padId}) =>
+    RustLib.instance.api.crateApiDeletePad(padId: padId);
+
+/// Play a short 440 Hz tone so the operator can confirm the output path, and
+/// report the device name plus measured queue and buffer latency.
+Future<AudioTestView> testAudioTone() =>
+    RustLib.instance.api.crateApiTestAudioTone();
 
 /// Save the current show into an `.actdeck` package directory.
 Future<SnapshotView> saveShow({required String path}) =>
@@ -177,6 +240,46 @@ class ActView {
           cues == other.cues;
 }
 
+/// Result of the preflight audio test tone.
+class AudioTestView {
+  final bool ok;
+  final String device;
+  final String message;
+
+  /// Time from the request to the source being queued on the audio thread.
+  final double latencyMs;
+
+  /// Approximate device buffer latency.
+  final double bufferMs;
+
+  const AudioTestView({
+    required this.ok,
+    required this.device,
+    required this.message,
+    required this.latencyMs,
+    required this.bufferMs,
+  });
+
+  @override
+  int get hashCode =>
+      ok.hashCode ^
+      device.hashCode ^
+      message.hashCode ^
+      latencyMs.hashCode ^
+      bufferMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioTestView &&
+          runtimeType == other.runtimeType &&
+          ok == other.ok &&
+          device == other.device &&
+          message == other.message &&
+          latencyMs == other.latencyMs &&
+          bufferMs == other.bufferMs;
+}
+
 /// Fields the inspector can edit on an existing cue.
 class CueEditView {
   final String name;
@@ -193,6 +296,31 @@ class CueEditView {
   final String? text;
   final String? hotkey;
 
+  /// Fade other audio out over this many seconds when the cue starts.
+  final double crossfadeSec;
+
+  /// Lower other audio while this cue plays.
+  final bool duckOthers;
+  final double duckLevel;
+
+  /// Render text as a lower-third bar.
+  final bool lowerThird;
+
+  /// Child cues for a group.
+  final List<String> group;
+
+  /// `manual` or `auto_continue`.
+  final String triggerMode;
+
+  /// Seconds to wait before auto-continuing.
+  final double triggerDelaySec;
+
+  /// `none` or `auto_follow`.
+  final String followMode;
+
+  /// Seconds to wait after the cue finishes before auto-following.
+  final double followDelaySec;
+
   const CueEditView({
     required this.name,
     required this.volume,
@@ -205,6 +333,15 @@ class CueEditView {
     required this.notes,
     this.text,
     this.hotkey,
+    required this.crossfadeSec,
+    required this.duckOthers,
+    required this.duckLevel,
+    required this.lowerThird,
+    required this.group,
+    required this.triggerMode,
+    required this.triggerDelaySec,
+    required this.followMode,
+    required this.followDelaySec,
   });
 
   @override
@@ -219,7 +356,16 @@ class CueEditView {
       looped.hashCode ^
       notes.hashCode ^
       text.hashCode ^
-      hotkey.hashCode;
+      hotkey.hashCode ^
+      crossfadeSec.hashCode ^
+      duckOthers.hashCode ^
+      duckLevel.hashCode ^
+      lowerThird.hashCode ^
+      group.hashCode ^
+      triggerMode.hashCode ^
+      triggerDelaySec.hashCode ^
+      followMode.hashCode ^
+      followDelaySec.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -236,7 +382,16 @@ class CueEditView {
           looped == other.looped &&
           notes == other.notes &&
           text == other.text &&
-          hotkey == other.hotkey;
+          hotkey == other.hotkey &&
+          crossfadeSec == other.crossfadeSec &&
+          duckOthers == other.duckOthers &&
+          duckLevel == other.duckLevel &&
+          lowerThird == other.lowerThird &&
+          group == other.group &&
+          triggerMode == other.triggerMode &&
+          triggerDelaySec == other.triggerDelaySec &&
+          followMode == other.followMode &&
+          followDelaySec == other.followDelaySec;
 }
 
 class CueView {
@@ -264,7 +419,19 @@ class CueView {
   final double startSec;
   final double? endSec;
   final bool looped;
+  final double crossfadeSec;
+  final bool duckOthers;
+  final double duckLevel;
+  final bool lowerThird;
+  final List<String> group;
+  final List<String> groupNames;
+  final List<String> lyrics;
+  final int lyricIndex;
   final String triggerLabel;
+  final String triggerMode;
+  final double triggerDelaySec;
+  final String followMode;
+  final double followDelaySec;
   final bool isNext;
 
   const CueView({
@@ -289,7 +456,19 @@ class CueView {
     required this.startSec,
     this.endSec,
     required this.looped,
+    required this.crossfadeSec,
+    required this.duckOthers,
+    required this.duckLevel,
+    required this.lowerThird,
+    required this.group,
+    required this.groupNames,
+    required this.lyrics,
+    required this.lyricIndex,
     required this.triggerLabel,
+    required this.triggerMode,
+    required this.triggerDelaySec,
+    required this.followMode,
+    required this.followDelaySec,
     required this.isNext,
   });
 
@@ -316,7 +495,19 @@ class CueView {
       startSec.hashCode ^
       endSec.hashCode ^
       looped.hashCode ^
+      crossfadeSec.hashCode ^
+      duckOthers.hashCode ^
+      duckLevel.hashCode ^
+      lowerThird.hashCode ^
+      group.hashCode ^
+      groupNames.hashCode ^
+      lyrics.hashCode ^
+      lyricIndex.hashCode ^
       triggerLabel.hashCode ^
+      triggerMode.hashCode ^
+      triggerDelaySec.hashCode ^
+      followMode.hashCode ^
+      followDelaySec.hashCode ^
       isNext.hashCode;
 
   @override
@@ -345,7 +536,19 @@ class CueView {
           startSec == other.startSec &&
           endSec == other.endSec &&
           looped == other.looped &&
+          crossfadeSec == other.crossfadeSec &&
+          duckOthers == other.duckOthers &&
+          duckLevel == other.duckLevel &&
+          lowerThird == other.lowerThird &&
+          group == other.group &&
+          groupNames == other.groupNames &&
+          lyrics == other.lyrics &&
+          lyricIndex == other.lyricIndex &&
           triggerLabel == other.triggerLabel &&
+          triggerMode == other.triggerMode &&
+          triggerDelaySec == other.triggerDelaySec &&
+          followMode == other.followMode &&
+          followDelaySec == other.followDelaySec &&
           isNext == other.isNext;
 }
 

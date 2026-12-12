@@ -10,9 +10,12 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - **Cầu nối:** `flutter_rust_bridge`
 - **Offline-first**, không cần mạng khi chạy show
 
-> Trạng thái hiện tại: **cuối Phase 1 (MVP)**. Đã có Rust cue engine có test, soạn
-> show ngay trong app, phát audio/video/ảnh thật, output fullscreen và remote
-> điện thoại qua Wi-Fi. Xem [`docs/STATUS.md`](docs/STATUS.md).
+> Trạng thái hiện tại: **v0.1.0 beta**, UI đã được làm lại theo phong cách
+> graphite + vàng cam, phẳng hoàn toàn (không gradient). Đã có Rust cue engine
+> có test, soạn show ngay trong app, phát audio/video/ảnh thật, output
+> fullscreen, remote điện thoại qua Wi-Fi, group/crossfade/ducking, lyrics +
+> lower-third, import CSV và xuất run-sheet PDF. Xem
+> [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Tính năng đã có
 
@@ -20,22 +23,31 @@ giống QLab/vMix nhưng gọn và dễ hơn cho người không chuyên kỹ th
 - Tạo show mới, thêm/đổi tên/xóa act, thêm media bằng hộp chọn file hoặc
   **kéo thả từ ngoài vào cue list** (thả vào act nào thì thêm vào act đó; thả cả
   thư mục sẽ quét media bên trong), tự nhận audio/video/ảnh/chữ và copy vào package
-- Inspector sửa tên, âm lượng, fade, trim, lặp, ghi chú, phím tắt; xóa cue
+- Inspector sửa tên, âm lượng, fade, trim, lặp, ghi chú, phím tắt, trigger và
+  auto-follow; xóa cue
 - Cue engine state machine: `Idle → Ready → Playing → Done`
 - Auto-continue & auto-follow (có delay), PANIC dừng tất cả
-- Deck pad, chọn thiết bị output, output fullscreen màn hình thứ hai
+- Deck pad: thêm trang, gán cue vào pad, sửa/xóa pad ngay trong tab Deck
+- Chọn thiết bị output, output fullscreen màn hình thứ hai
 - Phát audio thật (fade, trim, volume, preload) + video/ảnh/text ra projector
 - Waveform, thumbnail video, autosave và tự mở lại show sau crash
 - **Remote điện thoại** qua Wi-Fi: quét QR là bấm được GO/Next/Prev/PANIC,
-  xem và chọn cue — không cần cài app, có WebSocket đẩy trạng thái
+  xem và chọn cue — không cần cài app, có WebSocket đẩy trạng thái. Remote chỉ
+  dành cho LAN tin cậy, dùng HTTP không mã hóa và mã kết nối đổi mỗi lần bật.
 - **Preflight** (F9): kiểm tra thiếu file media, thiết bị âm thanh, phím tắt
-  trùng, cue chữ trống và màn hình output trước khi chạy show
+  trùng, cue chữ trống và màn hình output; có nút **phát thử 440 Hz** kèm độ
+  trễ ước tính của thiết bị.
 - **Tạo show nhanh** từ một thư mục: quét media, mỗi thư mục con thành một act,
-  xếp cue theo thứ tự tự nhiên (2 trước 10) rồi copy vào package
+  xếp cue theo thứ tự tự nhiên (2 trước 10) rồi copy vào package; có nút dừng
+  khi thư mục quá lớn.
 - Tạo cue **Chờ / Chữ / Ghi chú / Dừng** trong menu act; sửa thời lượng cue
   chờ/chữ/ảnh trực tiếp trong Inspector
+- **Group cue** chạy nhiều cue cùng lúc, **crossfade** và **ducking** cho audio
+- **Lời bài hát** tự sáng dòng đang hát và **lower-third** dạng thanh dưới màn hình
+- **Import CSV** danh sách cue và **xuất run-sheet PDF** cho MC/hậu đài
 - Lưu/mở show package `.actdeck` (`show.json` + `media/`)
-- Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode
+- Flutter UI: cue list, deck, inspector, preview, transport bar, Edit/Show mode;
+  giao diện graphite + vàng cam, phẳng, animation mượt, không dùng gradient
 - Rust unit/integration test cho engine, storage, audio fade, media, remote
 
 ## Cài đặt & chạy
@@ -60,6 +72,18 @@ flutter build windows --debug
 
 Bản phát hành (Setup.exe Windows, ZIP portable, macOS .app) được tạo tự động khi
 push tag `v*`; xem [`docs/RELEASE.md`](docs/RELEASE.md) để build thủ công.
+
+### Tải v0.1.0
+
+Vào tab **Releases** của repo và tải:
+
+- `ActDeck-Setup-0.1.0-x64.exe` — bản cài đặt cho Windows (khuyên dùng)
+- `ActDeck-Windows-x64-0.1.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
+- `ActDeck-macOS-0.1.0.zip` — bản macOS chưa ký/notarize; lần đầu mở bằng
+  chuột phải → **Open**
+
+Windows SmartScreen có thể cảnh báo vì bản beta chưa đăng ký chứng chỉ; chọn
+**More info → Run anyway** sau khi đã kiểm tra nguồn tải.
 
 ## Cấu trúc
 

@@ -248,9 +248,77 @@ class EngineController extends ChangeNotifier {
     }
   }
 
+  /// Create a cue that starts all selected cues together.
+  Future<bool> addGroup({
+    String? actId,
+    required String name,
+    required List<String> cueIds,
+  }) async {
+    final ok = await _submit(
+      () => rust.addGroup(actId: actId, name: name, cueIds: cueIds),
+    );
+    if (ok) markDirty();
+    return ok;
+  }
+
+  /// Import cues from a CSV file into the open show package.
+  Future<bool> importCsv({String? actId, required String path}) async {
+    final ok = await _submit(() => rust.importCsv(actId: actId, path: path));
+    if (ok) markDirty();
+    return ok;
+  }
+
+  /// Write a printable run-sheet PDF and return its path.
+  Future<String?> exportRunSheet(String path) async {
+    try {
+      final result = await rust.exportRunSheet(path: path);
+      _error = null;
+      return result;
+    } catch (error) {
+      _error = error.toString().replaceFirst('Exception: ', '');
+      _notify();
+      return null;
+    }
+  }
+
   Future<void> deleteCue(String cueId) async {
     if (await _submit(() => rust.deleteCue(cueId: cueId))) markDirty();
   }
+
+  Future<void> addDeckPage(String name) async {
+    if (await _submit(() => rust.addDeckPage(name: name))) markDirty();
+  }
+
+  Future<void> renameDeckPage(String pageId, String name) async {
+    if (await _submit(() => rust.renameDeckPage(pageId: pageId, name: name))) {
+      markDirty();
+    }
+  }
+
+  Future<void> deleteDeckPage(String pageId) async {
+    if (await _submit(() => rust.deleteDeckPage(pageId: pageId))) markDirty();
+  }
+
+  /// Create (`padId == null`) or update a deck pad with a cue.
+  Future<void> setPad({
+    required String pageId,
+    String? padId,
+    required String label,
+    String? cueId,
+  }) async {
+    final ok = await _submit(
+      () =>
+          rust.setPad(pageId: pageId, padId: padId, label: label, cueId: cueId),
+    );
+    if (ok) markDirty();
+  }
+
+  Future<void> deletePad(String padId) async {
+    if (await _submit(() => rust.deletePad(padId: padId))) markDirty();
+  }
+
+  /// Play a test tone and return the measured audio path diagnostics.
+  Future<rust.AudioTestView> testAudioTone() => rust.testAudioTone();
 
   /// Keep the session pointer best-effort: a read-only config folder must not
   /// turn a successful show save into an error.

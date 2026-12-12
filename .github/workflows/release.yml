@@ -42,6 +42,10 @@ jobs:
       - name: Build Windows app
         run: flutter build windows --release
 
+      - name: Bundle VC++ runtime
+        shell: pwsh
+        run: ..\packaging\windows\bundle_vc_runtime.ps1 -ReleaseDir "build\windows\x64\runner\Release"
+
       - name: Resolve version
         id: version
         shell: pwsh
@@ -81,6 +85,9 @@ jobs:
   macos:
     name: macOS package
     runs-on: macos-latest
+    # Unsigned builds are still useful; a macOS failure must not block the
+    # Windows download for a release.
+    continue-on-error: true
     defaults:
       run:
         working-directory: app
@@ -132,13 +139,22 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [windows, macos]
+    needs: [windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - name: Download packages
+      - name: Download Windows package
         uses: actions/download-artifact@v4
         with:
+          name: windows-package
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download macOS package (optional)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: macos-package
           path: artifacts
           merge-multiple: true
 
@@ -148,4 +164,5 @@ jobs:
           files: |
             artifacts/**/*.zip
             artifacts/**/*.exe
+          fail_on_unmatched_files: false
           generate_release_notes: true

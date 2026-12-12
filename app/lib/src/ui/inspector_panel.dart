@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'edit_dialogs.dart';
 import 'format.dart';
 
@@ -23,24 +24,17 @@ class InspectorPanel extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: Row(
               children: [
-                const Text(
-                  'INSPECTOR',
-                  style: TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                  ),
-                ),
+                const SectionLabel('INSPECTOR'),
                 const Spacer(),
                 if (cue != null)
-                  _Chip(
+                  StatusPill(
                     label: cue.isNext
                         ? 'SẴN SÀNG'
                         : cue.stateLabel.toUpperCase(),
                     color: cue.isNext
                         ? ActDeckTheme.accent
                         : ActDeckTheme.parse(cue.color),
+                    dense: true,
                   ),
               ],
             ),
@@ -94,10 +88,19 @@ class _CueInspectorState extends State<_CueInspector> {
   final _start = TextEditingController();
   final _end = TextEditingController();
   final _duration = TextEditingController();
+  final _triggerDelay = TextEditingController();
+  final _followDelay = TextEditingController();
 
   double _volume = 1.0;
   bool _looped = false;
   String? _hotkey;
+  String _triggerMode = 'manual';
+  String _followMode = 'none';
+  double _crossfade = 0.0;
+  bool _duckOthers = false;
+  double _duckLevel = 0.35;
+  bool _lowerThird = false;
+  Set<String> _group = <String>{};
 
   @override
   void initState() {
@@ -122,6 +125,8 @@ class _CueInspectorState extends State<_CueInspector> {
       _start,
       _end,
       _duration,
+      _triggerDelay,
+      _followDelay,
     ]) {
       controller.dispose();
     }
@@ -141,6 +146,15 @@ class _CueInspectorState extends State<_CueInspector> {
         a.notes != b.notes ||
         a.text != b.text ||
         a.hotkey != b.hotkey ||
+        a.triggerMode != b.triggerMode ||
+        (a.triggerDelaySec - b.triggerDelaySec).abs() > 0.0001 ||
+        a.followMode != b.followMode ||
+        (a.followDelaySec - b.followDelaySec).abs() > 0.0001 ||
+        (a.crossfadeSec - b.crossfadeSec).abs() > 0.0001 ||
+        a.duckOthers != b.duckOthers ||
+        (a.duckLevel - b.duckLevel).abs() > 0.0001 ||
+        a.lowerThird != b.lowerThird ||
+        a.group.join('|') != b.group.join('|') ||
         (durationKinds.contains(a.kind) &&
             (a.durationSecs - b.durationSecs).abs() > 0.0001);
   }
@@ -153,11 +167,20 @@ class _CueInspectorState extends State<_CueInspector> {
     _volume = cue.volume;
     _looped = cue.looped;
     _hotkey = cue.hotkey;
+    _triggerMode = cue.triggerMode;
+    _followMode = cue.followMode;
+    _crossfade = cue.crossfadeSec;
+    _duckOthers = cue.duckOthers;
+    _duckLevel = cue.duckLevel;
+    _lowerThird = cue.lowerThird;
+    _group = cue.group.toSet();
     _fadeIn.text = _fmt(cue.fadeIn);
     _fadeOut.text = _fmt(cue.fadeOut);
     _start.text = _fmt(cue.startSec);
     _end.text = cue.endSec == null ? '' : _fmt(cue.endSec!);
     _duration.text = _fmt(cue.durationSecs);
+    _triggerDelay.text = _fmt(cue.triggerDelaySec);
+    _followDelay.text = _fmt(cue.followDelaySec);
   }
 
   static String _fmt(double value) {
@@ -197,6 +220,15 @@ class _CueInspectorState extends State<_CueInspector> {
         notes: _notes.text,
         text: kind == 'text' ? _text.text : widget.cue.text,
         hotkey: _hotkey,
+        triggerMode: _triggerMode,
+        triggerDelaySec: _parse(_triggerDelay, 0),
+        followMode: _followMode,
+        followDelaySec: _parse(_followDelay, 0),
+        crossfadeSec: _crossfade,
+        duckOthers: _duckOthers,
+        duckLevel: _duckLevel,
+        lowerThird: _lowerThird,
+        group: _group.toList(),
       ),
     );
   }
@@ -264,15 +296,20 @@ class _CueInspectorState extends State<_CueInspector> {
           ],
         ),
         const SizedBox(height: 16),
-        _SectionLabel('THUỘC TÍNH'),
-        const SizedBox(height: 7),
+        const SectionLabel('THUỘC TÍNH'),
+        const SizedBox(height: 8),
         _InfoRow(label: 'Thời lượng', value: formatDuration(cue.durationSecs)),
         _InfoRow(label: 'Còn lại', value: formatDuration(cue.remainingSecs)),
         _InfoRow(label: 'Trigger', value: cue.triggerLabel),
         _InfoRow(label: 'Media', value: mediaName(cue.media)),
+        if (cue.kind == 'group')
+          _InfoRow(
+            label: 'Thành viên',
+            value: cue.groupNames.isEmpty ? '—' : cue.groupNames.join(', '),
+          ),
         const SizedBox(height: 14),
-        _SectionLabel('CHỈNH SỬA'),
-        const SizedBox(height: 8),
+        const SectionLabel('CHỈNH SỬA'),
+        const SizedBox(height: 9),
         _field(
           _name,
           label: 'Tên cue',
@@ -367,7 +404,7 @@ class _CueInspectorState extends State<_CueInspector> {
                         ? (value) => setState(() => _volume = value)
                         : null,
                     onChangeEnd: editable ? (_) => _apply() : null,
-                    activeColor: color,
+                    activeColor: ActDeckTheme.accent,
                     inactiveColor: ActDeckTheme.border,
                   ),
                 ),
@@ -403,10 +440,127 @@ class _CueInspectorState extends State<_CueInspector> {
                         _apply();
                       }
                     : null,
-                activeThumbColor: color,
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(
+                width: 74,
+                child: Text(
+                  'Crossfade',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                ),
+              ),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 6,
+                    ),
+                  ),
+                  child: Slider(
+                    value: _crossfade.clamp(0.0, 10.0),
+                    min: 0,
+                    max: 10,
+                    divisions: 40,
+                    onChanged: editable
+                        ? (value) => setState(() => _crossfade = value)
+                        : null,
+                    onChangeEnd: editable ? (_) => _apply() : null,
+                    activeColor: ActDeckTheme.accent,
+                    inactiveColor: ActDeckTheme.border,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 38,
+                child: Text(
+                  '${_crossfade.toStringAsFixed(1)}s',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: ActDeckTheme.text,
+                    fontSize: 10.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (hasAudio || cue.kind == 'text' || cue.kind == 'video') ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const SizedBox(
+                width: 74,
+                child: Text(
+                  'Ducking',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                ),
+              ),
+              Switch(
+                value: _duckOthers,
+                onChanged: editable
+                    ? (value) {
+                        setState(() => _duckOthers = value);
+                        _apply();
+                      }
+                    : null,
+              ),
+              const Expanded(
+                child: Text(
+                  'Hạ nhạc nền khi cue này chạy',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 9.5),
+                ),
+              ),
+            ],
+          ),
+          if (_duckOthers)
+            Row(
+              children: [
+                const SizedBox(
+                  width: 74,
+                  child: Text(
+                    'Mức hạ',
+                    style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                  ),
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 6,
+                      ),
+                    ),
+                    child: Slider(
+                      value: _duckLevel.clamp(0.05, 1.0),
+                      min: 0.05,
+                      max: 1,
+                      onChanged: editable
+                          ? (value) => setState(() => _duckLevel = value)
+                          : null,
+                      onChangeEnd: editable ? (_) => _apply() : null,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${(_duckLevel * 100).round()}%',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: ActDeckTheme.text,
+                      fontSize: 10.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
         Row(
           children: [
@@ -419,11 +573,11 @@ class _CueInspectorState extends State<_CueInspector> {
             ),
             Expanded(
               child: DropdownButtonFormField<String?>(
+                key: ValueKey('hotkey-${_hotkey ?? 'none'}'),
                 initialValue: _hotkey,
                 isDense: true,
                 decoration: const InputDecoration(
                   isDense: true,
-                  border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 10,
@@ -449,9 +603,152 @@ class _CueInspectorState extends State<_CueInspector> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const SizedBox(
+              width: 74,
+              child: Text(
+                'Kích hoạt',
+                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+              ),
+            ),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('trigger-$_triggerMode'),
+                initialValue: _triggerMode,
+                isDense: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                ),
+                style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
+                dropdownColor: ActDeckTheme.surfaceHigh,
+                items: const [
+                  DropdownMenuItem(value: 'manual', child: Text('Thủ công')),
+                  DropdownMenuItem(
+                    value: 'auto_continue',
+                    child: Text('Tự GO cue kế'),
+                  ),
+                ],
+                onChanged: editable
+                    ? (value) {
+                        if (value == null) return;
+                        setState(() => _triggerMode = value);
+                        _apply();
+                      }
+                    : null,
+              ),
+            ),
+          ],
+        ),
+        if (_triggerMode == 'auto_continue') ...[
+          const SizedBox(height: 8),
+          _field(
+            _triggerDelay,
+            label: 'Chờ trước khi GO cue kế (s)',
+            enabled: editable,
+            keyboardType: TextInputType.number,
+            onSubmitted: (_) => _apply(),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const SizedBox(
+              width: 74,
+              child: Text(
+                'Sau khi xong',
+                style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+              ),
+            ),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('follow-$_followMode'),
+                initialValue: _followMode,
+                isDense: true,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                ),
+                style: const TextStyle(color: ActDeckTheme.text, fontSize: 11),
+                dropdownColor: ActDeckTheme.surfaceHigh,
+                items: const [
+                  DropdownMenuItem(value: 'none', child: Text('Dừng lại')),
+                  DropdownMenuItem(
+                    value: 'auto_follow',
+                    child: Text('Tự chạy cue kế'),
+                  ),
+                ],
+                onChanged: editable
+                    ? (value) {
+                        if (value == null) return;
+                        setState(() => _followMode = value);
+                        _apply();
+                      }
+                    : null,
+              ),
+            ),
+          ],
+        ),
+        if (_followMode == 'auto_follow') ...[
+          const SizedBox(height: 8),
+          _field(
+            _followDelay,
+            label: 'Chờ rồi chạy cue kế (s)',
+            enabled: editable,
+            keyboardType: TextInputType.number,
+            onSubmitted: (_) => _apply(),
+          ),
+        ],
         if (cue.kind == 'text') ...[
           const SizedBox(height: 10),
           _field(_text, label: 'Nội dung chữ', enabled: editable, maxLines: 3),
+          Row(
+            children: [
+              const SizedBox(
+                width: 74,
+                child: Text(
+                  'Lower-third',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+                ),
+              ),
+              Switch(
+                value: _lowerThird,
+                onChanged: editable
+                    ? (value) {
+                        setState(() => _lowerThird = value);
+                        _apply();
+                      }
+                    : null,
+              ),
+              const Expanded(
+                child: Text(
+                  'Hiện thanh chữ dưới màn hình',
+                  style: TextStyle(color: ActDeckTheme.muted, fontSize: 9.5),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (cue.kind == 'group') ...[
+          const SizedBox(height: 10),
+          _GroupMembers(
+            controller: widget.controller,
+            current: cue.id,
+            selected: _group,
+            enabled: editable,
+            onChanged: (ids) {
+              setState(() => _group = ids);
+              _apply();
+            },
+          ),
         ],
         const SizedBox(height: 10),
         _field(
@@ -466,45 +763,30 @@ class _CueInspectorState extends State<_CueInspector> {
           icon: const Icon(Icons.save_rounded, size: 16),
           label: const Text('Lưu thay đổi'),
           style: FilledButton.styleFrom(
-            backgroundColor: color.withValues(alpha: 0.16),
-            foregroundColor: color,
-            side: BorderSide(color: color.withValues(alpha: 0.45)),
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            textStyle: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () => widget.controller.triggerCue(cue.id),
           icon: const Icon(Icons.play_arrow_rounded, size: 18),
           label: const Text('Chạy cue này'),
           style: FilledButton.styleFrom(
-            backgroundColor: color.withValues(alpha: 0.16),
-            foregroundColor: color,
-            side: BorderSide(color: color.withValues(alpha: 0.45)),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            textStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+            backgroundColor: ActDeckTheme.accentSoft,
+            foregroundColor: ActDeckTheme.accentBright,
+            side: BorderSide(
+              color: ActDeckTheme.accent.withValues(alpha: 0.45),
             ),
+            padding: const EdgeInsets.symmetric(vertical: 13),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => widget.controller.selectCue(cue.id),
           icon: const Icon(Icons.my_location_rounded, size: 15),
           label: const Text('Đưa con trỏ về cue này'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: ActDeckTheme.text,
-            side: const BorderSide(color: ActDeckTheme.border),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            textStyle: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 11),
           ),
         ),
         if (editable) ...[
@@ -516,11 +798,7 @@ class _CueInspectorState extends State<_CueInspector> {
             style: OutlinedButton.styleFrom(
               foregroundColor: ActDeckTheme.red,
               side: BorderSide(color: ActDeckTheme.red.withValues(alpha: 0.4)),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: 11),
             ),
           ),
         ],
@@ -547,8 +825,6 @@ class _CueInspectorState extends State<_CueInspector> {
         labelText: label,
         hintText: hint,
         isDense: true,
-        border: const OutlineInputBorder(),
-        labelStyle: const TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
       ),
       onSubmitted: onSubmitted,
     );
@@ -560,12 +836,105 @@ class _CueInspectorState extends State<_CueInspector> {
       'image' => Icons.image_outlined,
       'text' => Icons.notes_rounded,
       'wait' => Icons.hourglass_empty_rounded,
-      'fade' => Icons.gradient_rounded,
+      'fade' => Icons.opacity_rounded,
       'stop' => Icons.stop_circle_outlined,
       'note' => Icons.sticky_note_2_outlined,
       'group' => Icons.layers_outlined,
       _ => Icons.audiotrack_rounded,
     };
+  }
+}
+
+class _GroupMembers extends StatelessWidget {
+  const _GroupMembers({
+    required this.controller,
+    required this.current,
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final EngineController controller;
+  final String current;
+  final Set<String> selected;
+  final bool enabled;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final acts = controller.snapshot?.acts ?? const [];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: ActDeckTheme.background,
+        border: Border.all(color: ActDeckTheme.border),
+        borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Các cue chạy cùng lúc',
+            style: TextStyle(
+              color: ActDeckTheme.muted,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final act in acts) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 2),
+              child: Text(
+                act.name.toUpperCase(),
+                style: const TextStyle(
+                  color: ActDeckTheme.muted,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            for (final cue in act.cues)
+              if (cue.id != current && cue.kind != 'group')
+                SizedBox(
+                  height: 30,
+                  child: CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: selected.contains(cue.id),
+                    onChanged: enabled
+                        ? (checked) {
+                            final next = {...selected};
+                            if (checked == true) {
+                              next.add(cue.id);
+                            } else {
+                              next.remove(cue.id);
+                            }
+                            onChanged(next);
+                          }
+                        : null,
+                    title: Text(
+                      cue.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: ActDeckTheme.text,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
+          ],
+          if (acts.isEmpty)
+            const Text(
+              'Chưa có cue nào.',
+              style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -582,10 +951,10 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 74,
+            width: 78,
             child: Text(
               label,
-              style: const TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+              style: const TextStyle(color: ActDeckTheme.faint, fontSize: 10),
             ),
           ),
           Expanded(
@@ -607,74 +976,16 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      label,
-      style: const TextStyle(
-        color: ActDeckTheme.muted,
-        fontSize: 9,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 1,
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 8,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-}
-
 class _EmptyInspector extends StatelessWidget {
   const _EmptyInspector();
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.tune_rounded, color: ActDeckTheme.border, size: 30),
-            SizedBox(height: 10),
-            Text(
-              'Chọn một cue để xem thuộc tính',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
+    return const EmptyState(
+      icon: Icons.tune_rounded,
+      title: 'Chọn một cue để xem thuộc tính',
+      message:
+          'Bấm vào cue trong danh sách để sửa tên, âm lượng, fade, phím tắt…',
     );
   }
 }

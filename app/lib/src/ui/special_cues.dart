@@ -1,7 +1,53 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
+
+/// Add a `Group` cue: pick existing cues and start them together.
+Future<void> addGroupCue(
+  BuildContext context,
+  EngineController controller, {
+  String? actId,
+}) async {
+  final acts = controller.snapshot?.acts ?? const <rust.ActView>[];
+  if (acts.every((act) => act.cues.every((cue) => cue.kind == 'group'))) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Chưa có cue nào để gom thành nhóm.'),
+        backgroundColor: ActDeckTheme.errorSurface,
+      ),
+    );
+    return;
+  }
+  final result = await showDialog<({String name, Set<String> ids})>(
+    context: context,
+    builder: (_) => _GroupCueDialog(acts: acts),
+  );
+  if (result == null || !context.mounted) return;
+  final ok = await controller.addGroup(
+    actId: actId,
+    name: result.name,
+    cueIds: result.ids.toList(),
+  );
+  if (!context.mounted) return;
+  _report(context, controller, ok, 'Đã thêm nhóm cue');
+}
+
+/// Import cues from a CSV file (act, name, file, duration, kind, text).
+Future<void> importCsvCues(
+  BuildContext context,
+  EngineController controller, {
+  String? actId,
+}) async {
+  const typeGroup = XTypeGroup(label: 'CSV', extensions: ['csv']);
+  final file = await openFile(acceptedTypeGroups: const [typeGroup]);
+  if (file == null || !context.mounted) return;
+  final ok = await controller.importCsv(actId: actId, path: file.path);
+  if (!context.mounted) return;
+  _report(context, controller, ok, 'Đã import danh sách cue từ CSV');
+}
 
 /// Add a non-media cue from the act menu: wait, text/lyrics, note or stop.
 Future<void> addSpecialCue(
@@ -75,9 +121,130 @@ void _report(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(ok ? success : (controller.error ?? 'Không thêm được cue')),
-      backgroundColor: ok ? const Color(0xFF14532D) : const Color(0xFF7F1D1D),
+      backgroundColor: ok
+          ? ActDeckTheme.successSurface
+          : ActDeckTheme.errorSurface,
     ),
   );
+}
+
+class _GroupCueDialog extends StatefulWidget {
+  const _GroupCueDialog({required this.acts});
+
+  final List<rust.ActView> acts;
+
+  @override
+  State<_GroupCueDialog> createState() => _GroupCueDialogState();
+}
+
+class _GroupCueDialogState extends State<_GroupCueDialog> {
+  final _name = TextEditingController(text: 'Nhóm cue');
+  final Set<String> _selected = <String>{};
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: ActDeckTheme.surface,
+      title: const Text('Thêm nhóm cue'),
+      content: SizedBox(
+        width: 560,
+        height: 460,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Các cue được chọn sẽ bắt đầu cùng một thời điểm khi bấm GO. '
+              'Nhóm kết thúc khi cue dài nhất chạy xong.',
+              style: TextStyle(
+                color: ActDeckTheme.muted,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Tên nhóm'),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final act in widget.acts) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 2),
+                      child: Text(
+                        act.name.toUpperCase(),
+                        style: const TextStyle(
+                          color: ActDeckTheme.muted,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ),
+                    for (final cue in act.cues)
+                      if (cue.kind != 'group')
+                        CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: _selected.contains(cue.id),
+                          onChanged: (checked) {
+                            setState(() {
+                              if (checked == true) {
+                                _selected.add(cue.id);
+                              } else {
+                                _selected.remove(cue.id);
+                              }
+                            });
+                          },
+                          title: Text(
+                            cue.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: ActDeckTheme.text,
+                              fontSize: 12,
+                            ),
+                          ),
+                          subtitle: Text(
+                            cue.kindLabel,
+                            style: const TextStyle(
+                              color: ActDeckTheme.muted,
+                              fontSize: 9.5,
+                            ),
+                          ),
+                        ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _selected.isEmpty
+              ? null
+              : () => Navigator.of(
+                  context,
+                ).pop((name: _name.text.trim(), ids: _selected)),
+          child: Text('Thêm nhóm (${_selected.length})'),
+        ),
+      ],
+    );
+  }
 }
 
 class _WaitCueDialog extends StatefulWidget {
@@ -132,10 +299,7 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Tên cue',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Tên cue'),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -143,10 +307,7 @@ class _WaitCueDialogState extends State<_WaitCueDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Số giây',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Số giây'),
               onSubmitted: (_) => _submit(),
             ),
             if (_error != null) ...[
@@ -245,7 +406,6 @@ class _ContentCueDialogState extends State<_ContentCueDialog> {
               decoration: InputDecoration(
                 labelText: widget.nameLabel,
                 helperText: 'Để trống sẽ lấy dòng đầu của nội dung.',
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -256,7 +416,6 @@ class _ContentCueDialogState extends State<_ContentCueDialog> {
               decoration: InputDecoration(
                 labelText: widget.textLabel,
                 alignLabelWithHint: true,
-                border: const OutlineInputBorder(),
               ),
             ),
             if (_error != null) ...[

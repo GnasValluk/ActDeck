@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../rust/api.dart' as rust;
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'format.dart';
 
 class TransportBar extends StatelessWidget {
@@ -15,94 +17,144 @@ class TransportBar extends StatelessWidget {
     final next = controller.selectedCue;
     final time = playing?.remainingSecs ?? next?.durationSecs ?? 0;
     final timeLabel = playing != null ? 'CÒN LẠI' : 'CUE KẾ';
+    final progress = playing == null || playing.durationSecs <= 0
+        ? 0.0
+        : playing.elapsedSecs / playing.durationSecs;
 
     return Container(
-      height: 94,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      height: 98,
       decoration: const BoxDecoration(
         color: ActDeckTheme.panel,
         border: Border(top: BorderSide(color: ActDeckTheme.border)),
       ),
-      child: Row(
+      child: Column(
         children: [
-          SizedBox(
-            width: 178,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  timeLabel,
-                  style: const TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  formatDuration(time),
-                  style: TextStyle(
-                    color: playing != null
-                        ? ActDeckTheme.text
-                        : ActDeckTheme.muted,
-                    fontSize: 27,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    letterSpacing: -0.8,
-                  ),
-                ),
-                Text(
-                  playing != null
-                      ? playing.name
-                      : (next != null ? 'Tiếp: ${next.name}' : 'Hết danh sách'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
+          SmoothProgress(
+            value: progress,
+            color: playing == null
+                ? ActDeckTheme.border
+                : ActDeckTheme.parse(playing.color),
+            height: 2,
+            background: ActDeckTheme.border.withValues(alpha: 0.5),
+            duration: const Duration(milliseconds: 220),
           ),
-          const _Divider(),
-          const Spacer(),
-          _RoundButton(
-            icon: Icons.skip_previous_rounded,
-            tooltip: 'Cue trước (←)',
-            onTap: controller.previous,
-          ),
-          const SizedBox(width: 12),
-          _GoButton(controller: controller),
-          const SizedBox(width: 12),
-          _RoundButton(
-            icon: Icons.skip_next_rounded,
-            tooltip: 'Cue tiếp theo (→)',
-            onTap: controller.next,
-          ),
-          const Spacer(),
-          const _Divider(),
-          const SizedBox(width: 16),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _PanicButton(controller: controller),
-              const SizedBox(height: 5),
-              const Text(
-                'ESC = dừng tất cả',
-                style: TextStyle(
-                  color: ActDeckTheme.muted,
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w600,
-                ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 236,
+                    child: _NowPlaying(
+                      timeLabel: timeLabel,
+                      time: formatDuration(time),
+                      playing: playing,
+                      next: next,
+                    ),
+                  ),
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _RoundButton(
+                          icon: Icons.skip_previous_rounded,
+                          tooltip: 'Cue trước (←)',
+                          onTap: controller.previous,
+                        ),
+                        const SizedBox(width: 14),
+                        _GoButton(controller: controller),
+                        const SizedBox(width: 14),
+                        _RoundButton(
+                          icon: Icons.skip_next_rounded,
+                          tooltip: 'Cue tiếp theo (→)',
+                          onTap: controller.next,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 236,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        _PanicButton(controller: controller),
+                        const SizedBox(width: 10),
+                        const KeyCap('ESC'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _NowPlaying extends StatelessWidget {
+  const _NowPlaying({
+    required this.timeLabel,
+    required this.time,
+    required this.playing,
+    required this.next,
+  });
+
+  final String timeLabel;
+  final String time;
+  final rust.CueView? playing;
+  final rust.CueView? next;
+
+  @override
+  Widget build(BuildContext context) {
+    final live = playing != null;
+    final subtitle = live
+        ? playing!.name
+        : (next != null ? 'Tiếp: ${next!.name}' : 'Hết danh sách');
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (live) ...[
+              LiveDot(color: ActDeckTheme.parse(playing!.color), size: 5),
+              const SizedBox(width: 5),
+            ],
+            Text(timeLabel, style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
+        const SizedBox(height: 2),
+        AnimatedSwitcher(
+          duration: ActDeckTheme.fast,
+          switchInCurve: ActDeckTheme.curve,
+          switchOutCurve: Curves.easeIn,
+          child: Text(
+            time,
+            key: ValueKey(time),
+            style: TextStyle(
+              color: live ? ActDeckTheme.textStrong : ActDeckTheme.muted,
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              letterSpacing: -0.8,
+              height: 1,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: live ? ActDeckTheme.text : ActDeckTheme.faint,
+            fontSize: 10.5,
+            fontWeight: live ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -117,60 +169,57 @@ class _GoButton extends StatelessWidget {
     final locked = controller.panicActive;
     final nextName = controller.selectedCue?.name ?? 'Hết danh sách';
     final color = locked ? ActDeckTheme.red : ActDeckTheme.accent;
+    final foreground = locked ? Colors.white : ActDeckTheme.onAccent;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 194,
-          height: 54,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: controller.go,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: locked
-                        ? [const Color(0xFF7F1D1D), const Color(0xFF991B1B)]
-                        : [const Color(0xFFF97316), const Color(0xFFEA580C)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.35),
-                      blurRadius: 22,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      locked ? Icons.lock_rounded : Icons.play_arrow_rounded,
-                      color: Colors.black,
-                      size: 26,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      locked ? 'PANIC' : 'GO',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ],
-                ),
+        PressScale(
+          onTap: controller.go,
+          scale: 0.965,
+          child: AnimatedContainer(
+            duration: ActDeckTheme.medium,
+            curve: ActDeckTheme.curve,
+            width: 188,
+            height: 54,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(ActDeckTheme.radius),
+              border: Border.all(
+                color: locked
+                    ? Colors.white.withValues(alpha: 0.18)
+                    : Colors.white.withValues(alpha: 0.12),
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.28),
+                  blurRadius: 22,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  locked ? Icons.lock_rounded : Icons.play_arrow_rounded,
+                  color: foreground,
+                  size: 24,
+                ),
+                const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: ActDeckTheme.fast,
+                  child: Text(
+                    locked ? 'PANIC' : 'GO',
+                    key: ValueKey(locked),
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.6,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -183,8 +232,8 @@ class _GoButton extends StatelessWidget {
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: ActDeckTheme.muted,
-              fontSize: 9.5,
+              color: ActDeckTheme.faint,
+              fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -209,20 +258,28 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: ActDeckTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+      child: HoverBuilder(
+        builder: (context, hovered) => PressScale(
           onTap: onTap,
-          child: Container(
-            width: 48,
-            height: 48,
+          scale: 0.94,
+          child: AnimatedContainer(
+            duration: ActDeckTheme.fast,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: ActDeckTheme.border),
+              color: hovered ? ActDeckTheme.surfaceHigh : ActDeckTheme.surface,
+              borderRadius: BorderRadius.circular(ActDeckTheme.radius),
+              border: Border.all(
+                color: hovered
+                    ? ActDeckTheme.borderStrong
+                    : ActDeckTheme.border,
+              ),
             ),
-            child: Icon(icon, color: ActDeckTheme.text, size: 22),
+            child: Icon(
+              icon,
+              color: hovered ? ActDeckTheme.text : ActDeckTheme.muted,
+              size: 22,
+            ),
           ),
         ),
       ),
@@ -237,38 +294,47 @@ class _PanicButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: controller.panic,
-      icon: const Icon(Icons.stop_circle_rounded, size: 19),
-      label: const Text('PANIC'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: ActDeckTheme.red,
-        side: BorderSide(
-          color: ActDeckTheme.red.withValues(alpha: 0.55),
-          width: 1.2,
-        ),
-        backgroundColor: ActDeckTheme.red.withValues(alpha: 0.08),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        textStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
+    final active = controller.panicActive;
+    return Tooltip(
+      message: 'Dừng tất cả ngay lập tức (Esc)',
+      child: PressScale(
+        onTap: controller.panic,
+        scale: 0.96,
+        child: AnimatedContainer(
+          duration: ActDeckTheme.medium,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: active
+                ? ActDeckTheme.red
+                : ActDeckTheme.red.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm + 1),
+            border: Border.all(
+              color: ActDeckTheme.red.withValues(alpha: active ? 1 : 0.5),
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.stop_circle_rounded,
+                size: 18,
+                color: active ? Colors.white : ActDeckTheme.red,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                'PANIC',
+                style: TextStyle(
+                  color: active ? Colors.white : ActDeckTheme.red,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
-  }
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 44,
-      color: ActDeckTheme.border,
-      margin: const EdgeInsets.symmetric(horizontal: 18),
     );
   }
 }

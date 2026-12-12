@@ -6,8 +6,8 @@ Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) ch�
 push tag `v*` (hoặc bấm **Run workflow** để chỉ build thử, không tạo release).
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 Kết quả trên trang Release:
@@ -23,7 +23,11 @@ máy đích không cần cài Rust/Flutter.
 
 > Bản macOS chưa có Apple Developer ID. Người dùng mở lần đầu bằng chuột phải →
 > **Open**, hoặc vào System Settings → Privacy & Security để cho phép. Ký và
-> notarize là việc của Phase 3 khi có tài khoản Apple.
+> notarize là việc của Phase 3 khi có tài khoản Apple. Job macOS được đánh dấu
+> `continue-on-error`, nên lỗi build macOS không chặn bản Windows phát hành.
+
+> SmartScreen có thể cảnh báo bản beta vì chưa đăng ký chứng chỉ/reputation.
+> Người dùng chọn **More info → Run anyway** sau khi xác nhận nguồn tải.
 
 ## Build gói cài Windows trên máy
 
@@ -31,13 +35,16 @@ máy đích không cần cài Rust/Flutter.
 cd app
 flutter build windows --release
 
+# Chép VC++ runtime cạnh actdeck.exe để máy sạch chạy được ngay.
+..\packaging\windows\bundle_vc_runtime.ps1 -ReleaseDir "build\windows\x64\runner\Release"
+
 # Cần Inno Setup 6: https://jrsoftware.org/isinfo.php
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=1.0.0 `
+  /DMyAppVersion=0.1.0 `
   ..\packaging\windows\actdeck.iss
 ```
 
-Kết quả: `app/build/installer/ActDeck-Setup-1.0.0-x64.exe`.
+Kết quả: `app/build/installer/ActDeck-Setup-0.1.0-x64.exe`.
 
 Nếu chỉ cần bản portable, nén `app/build/windows/x64/runner/Release/` thành zip.
 

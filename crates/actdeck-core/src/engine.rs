@@ -8,7 +8,9 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Cue, CueKind, CueLocation, FollowMode, ScreenOutput, Show, TriggerMode};
+use crate::model::{
+    Cue, CueKind, CueLocation, DeckPage, FollowMode, Pad, ScreenOutput, Show, TriggerMode,
+};
 
 /// Lifecycle of one cue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -88,7 +90,27 @@ pub struct CueSnapshot {
     pub start_sec: f64,
     pub end_sec: Option<f64>,
     pub looped: bool,
+    /// Crossfade applied to other audio cues when this cue starts.
+    pub crossfade_sec: f64,
+    /// Ducking controls for audio cues.
+    pub duck_others: bool,
+    pub duck_level: f64,
+    /// Text is rendered as a lower-third bar.
+    pub lower_third: bool,
+    /// Group members (ids and display names) for `Group` cues.
+    pub group: Vec<String>,
+    pub group_names: Vec<String>,
+    /// Text cue split into non-empty lines, for lyric highlighting.
+    pub lyrics: Vec<String>,
+    /// Index of the highlighted lyric line (`-1` when the cue is not playing).
+    pub lyric_index: i32,
     pub trigger_label: String,
+    /// `manual` or `auto_continue`.
+    pub trigger_mode: String,
+    pub trigger_delay_sec: f64,
+    /// `none` or `auto_follow`.
+    pub follow_mode: String,
+    pub follow_delay_sec: f64,
     pub is_next: bool,
 }
 
@@ -227,6 +249,111 @@ impl Engine {
             }
             None => false,
         }
+    }
+
+    /// Add a deck page. Returns the new page id.
+    pub fn add_deck_page(&mut self, name: impl Into<String>) -> String {
+        let mut name = name.into();
+        if name.trim().is_empty() {
+            name = format!("Trang {}", self.show.deck.pages.len() + 1);
+        }
+        let page = DeckPage::new(name.trim());
+        let id = page.id.clone();
+        self.show.deck.pages.push(page);
+        id
+    }
+
+    pub fn rename_deck_page(&mut self, page_id: &str, name: impl Into<String>) -> bool {
+        let name = name.into();
+        let name = name.trim();
+        if name.is_empty() {
+            return false;
+        }
+        match self
+            .show
+            .deck
+            .pages
+            .iter_mut()
+            .find(|page| page.id == page_id)
+        {
+            Some(page) => {
+                page.name = name.to_string();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Remove a deck page. The last page is kept so the deck always has a home.
+    pub fn delete_deck_page(&mut self, page_id: &str) -> bool {
+        if self.show.deck.pages.len() <= 1 {
+            return false;
+        }
+        let before = self.show.deck.pages.len();
+        self.show.deck.pages.retain(|page| page.id != page_id);
+        self.show.deck.pages.len() != before
+    }
+
+    /// Create or update a pad. When `pad_id` is `None` the pad is appended to
+    /// the page. An empty label falls back to the cue name, and the pad colour
+    /// follows the cue so the deck stays visually consistent. Returns the pad
+    /// id, or `None` when the page does not exist.
+    pub fn set_pad(
+        &mut self,
+        page_id: &str,
+        pad_id: Option<&str>,
+        label: &str,
+        cue_id: Option<&str>,
+    ) -> Option<String> {
+        let cue = cue_id.and_then(|id| self.show.find_cue(id)).cloned();
+        let label = if label.trim().is_empty() {
+            cue.as_ref()
+                .map(|cue| cue.name.clone())
+                .unwrap_or_else(|| "Pad".to_string())
+        } else {
+            label.trim().to_string()
+        };
+        let color = cue
+            .as_ref()
+            .map(|cue| cue.color.clone())
+            .unwrap_or_else(|| "#1E293B".to_string());
+
+        let page = self
+            .show
+            .deck
+            .pages
+            .iter_mut()
+            .find(|page| page.id == page_id)?;
+
+        if let Some(id) = pad_id {
+            if let Some(pad) = page.pads.iter_mut().find(|pad| pad.id == id) {
+                pad.label = label;
+                pad.cue_id = cue_id.map(str::to_string);
+                pad.color = color;
+                return Some(pad.id.clone());
+            }
+        }
+
+        let mut pad = Pad::new(label, cue_id.unwrap_or_default());
+        pad.cue_id = cue_id.map(str::to_string);
+        pad.color = color;
+        let id = pad.id.clone();
+        page.pads.push(pad);
+        Some(id)
+    }
+
+    /// Remove a pad from any page.
+    pub fn delete_pad(&mut self, pad_id: &str) -> bool {
+        let mut removed = false;
+        for page in &mut self.show.deck.pages {
+            let before = page.pads.len();
+            page.pads.retain(|pad| pad.id != pad_id);
+            if page.pads.len() != before {
+                removed = true;
+                break;
+            }
+        }
+        removed
     }
 
     /// Remove an act and everything in it, stopping any cue it was running.
@@ -442,18 +569,68 @@ impl Engine {
         let mut finished = Vec::new();
         for id in ids {
             let did_finish = match self.runtime.get_mut(&id) {
-                Some(runtime) if runtime.state == CueState::Playing => match runtime.ends_at_ms {
-                    Some(ends_at) if now_ms >= ends_at => {
-                        runtime.state = CueState::Done;
-                        runtime.ends_at_ms = None;
-                        true
+                Some(runtime)
+                    if matches!(runtime.state, CueState::Playing | CueState::Finishing) =>
+                {
+                    match runtime.ends_at_ms {
+                        Some(ends_at) if now_ms >= ends_at => {
+                            let was_playing = runtime.state == CueState::Playing;
+                            runtime.state = CueState::Done;
+                            runtime.ends_at_ms = None;
+                            was_playing
+                        }
+                        _ => false,
                     }
-                    _ => false,
-                },
+                }
                 _ => false,
             };
             if did_finish {
                 finished.push(id);
+            }
+        }
+
+        // A group is done once every child cue has finished.
+        let groups: Vec<String> = self
+            .runtime
+            .iter()
+            .filter(|(id, runtime)| {
+                runtime.state == CueState::Playing
+                    && self
+                        .show
+                        .find_cue(id)
+                        .map(|cue| cue.kind == CueKind::Group)
+                        .unwrap_or(false)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for group_id in groups {
+            let members = self
+                .show
+                .find_cue(&group_id)
+                .map(|cue| cue.params.group.clone())
+                .unwrap_or_default();
+            let any_active = members
+                .iter()
+                .filter(|id| id.as_str() != group_id)
+                .any(|id| self.state_of(id).is_active());
+            if !any_active {
+                let group_name = self
+                    .show
+                    .find_cue(&group_id)
+                    .map(|cue| cue.name.clone())
+                    .unwrap_or_default();
+                let mut completed = false;
+                if let Some(runtime) = self.runtime.get_mut(&group_id) {
+                    runtime.state = CueState::Done;
+                    runtime.ends_at_ms = None;
+                    completed = true;
+                }
+                if completed {
+                    self.last_event = format!("Nhóm xong: {group_name}");
+                    // Let a group with auto-follow advance the cursor like any
+                    // other cue.
+                    finished.push(group_id);
+                }
             }
         }
 
@@ -562,22 +739,91 @@ impl Engine {
     fn cue_snapshot(&self, cue: &Cue, now_ms: u32, next_id: Option<&str>) -> CueSnapshot {
         let runtime = self.runtime.get(&cue.id);
         let state = runtime.map(|r| r.state).unwrap_or(CueState::Idle);
-        let duration = runtime
+        let group_ids: Vec<String> = if cue.kind == CueKind::Group {
+            cue.params.group.clone()
+        } else {
+            Vec::new()
+        };
+        let group_names: Vec<String> = group_ids
+            .iter()
+            .filter_map(|id| self.show.find_cue(id))
+            .map(|member| member.name.clone())
+            .collect();
+
+        let mut duration = runtime
             .and_then(|runtime| runtime.duration_secs)
             .unwrap_or_else(|| cue.duration_secs());
+        let mut elapsed_secs;
+        let mut remaining_secs;
 
-        let (elapsed_secs, remaining_secs) = match runtime {
-            Some(Runtime {
-                state: CueState::Playing,
-                started_at_ms: Some(started_at),
-                ends_at_ms: Some(ends_at),
-                ..
-            }) => {
-                let elapsed = now_ms.saturating_sub(*started_at) as f64 / 1000.0;
-                let remaining = ends_at.saturating_sub(now_ms) as f64 / 1000.0;
-                (elapsed.min(duration), remaining.min(duration))
+        if cue.kind == CueKind::Group {
+            // A group runs as long as its longest child; its progress follows
+            // the child that still has the most time left.
+            let children: Vec<&Cue> = group_ids
+                .iter()
+                .filter_map(|id| self.show.find_cue(id))
+                .collect();
+            duration = children
+                .iter()
+                .map(|child| {
+                    self.runtime
+                        .get(&child.id)
+                        .and_then(|runtime| runtime.duration_secs)
+                        .unwrap_or_else(|| child.duration_secs())
+                })
+                .fold(0.0, f64::max);
+            remaining_secs = children
+                .iter()
+                .map(|child| {
+                    self.runtime
+                        .get(&child.id)
+                        .and_then(|runtime| runtime.ends_at_ms)
+                        .map(|ends_at| ends_at.saturating_sub(now_ms) as f64 / 1000.0)
+                        .unwrap_or(0.0)
+                })
+                .fold(0.0, f64::max);
+            elapsed_secs = runtime
+                .and_then(|runtime| runtime.started_at_ms)
+                .map(|started| now_ms.saturating_sub(started) as f64 / 1000.0)
+                .unwrap_or(0.0)
+                .min(duration);
+        } else {
+            match runtime {
+                Some(Runtime {
+                    state: CueState::Playing,
+                    started_at_ms: Some(started_at),
+                    ends_at_ms: Some(ends_at),
+                    ..
+                }) => {
+                    elapsed_secs = now_ms.saturating_sub(*started_at) as f64 / 1000.0;
+                    remaining_secs = ends_at.saturating_sub(now_ms) as f64 / 1000.0;
+                    elapsed_secs = elapsed_secs.min(duration);
+                    remaining_secs = remaining_secs.min(duration);
+                }
+                _ => {
+                    elapsed_secs = 0.0;
+                    remaining_secs = duration;
+                }
             }
-            _ => (0.0, duration),
+        }
+
+        let lyrics: Vec<String> = cue
+            .params
+            .text
+            .as_deref()
+            .map(|text| {
+                text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let lyric_index = if state.is_active() && !lyrics.is_empty() && duration > 0.0 {
+            let progress = (elapsed_secs / duration).clamp(0.0, 1.0);
+            ((progress * lyrics.len() as f64).floor() as usize).min(lyrics.len() - 1) as i32
+        } else {
+            -1
         };
 
         CueSnapshot {
@@ -601,7 +847,27 @@ impl Engine {
             start_sec: cue.params.start_sec,
             end_sec: cue.params.end_sec,
             looped: cue.params.looped,
+            crossfade_sec: cue.params.crossfade_sec,
+            duck_others: cue.params.duck_others,
+            duck_level: cue.params.duck_level,
+            lower_third: cue.params.lower_third,
+            group: group_ids,
+            group_names,
+            lyrics,
+            lyric_index,
             trigger_label: cue.trigger.mode.label().to_string(),
+            trigger_mode: match cue.trigger.mode {
+                TriggerMode::AutoContinue => "auto_continue",
+                _ => "manual",
+            }
+            .to_string(),
+            trigger_delay_sec: cue.trigger.delay,
+            follow_mode: match cue.follow_up.mode {
+                FollowMode::AutoFollow => "auto_follow",
+                FollowMode::None => "none",
+            }
+            .to_string(),
+            follow_delay_sec: cue.follow_up.delay,
             is_next: next_id == Some(cue.id.as_str()),
         }
     }
@@ -617,6 +883,17 @@ impl Engine {
             return;
         }
 
+        if cue.kind == CueKind::Group {
+            self.start_group(cue, now_ms);
+            return;
+        }
+
+        // Crossfade: the other audio voices keep playing while they fade out,
+        // so the engine marks them `Finishing` until the fade completes.
+        if cue.params.crossfade_sec > 0.0 && matches!(cue.kind, CueKind::Audio | CueKind::Fade) {
+            self.fade_out_other_audio(&cue.id, now_ms);
+        }
+
         let duration_ms = secs_to_ms(cue.duration_secs());
         let runtime = self.runtime.entry(cue.id.clone()).or_default();
         runtime.started_at_ms = Some(now_ms);
@@ -628,8 +905,7 @@ impl Engine {
                 runtime.ends_at_ms = None;
                 self.last_event = format!("Ghi chú: {}", cue.name);
             }
-            CueKind::Control | CueKind::Group => {
-                // Groups/control cues will spawn child cues in a later milestone.
+            CueKind::Control => {
                 runtime.state = CueState::Done;
                 runtime.ends_at_ms = None;
                 self.last_event = format!("Đã chạy: {}", cue.name);
@@ -643,6 +919,66 @@ impl Engine {
                 runtime.state = CueState::Playing;
                 runtime.ends_at_ms = Some(now_ms.saturating_add(duration_ms));
                 self.last_event = format!("Đang chạy: {}", cue.name);
+            }
+        }
+    }
+
+    /// Start every member of a group at the same instant. The group itself
+    /// stays `Playing` until all timed members have finished.
+    fn start_group(&mut self, group: &Cue, now_ms: u32) {
+        let members: Vec<Cue> = group
+            .params
+            .group
+            .iter()
+            .filter(|id| id.as_str() != group.id)
+            .filter_map(|id| self.show.find_cue(id).cloned())
+            .filter(|cue| !matches!(cue.kind, CueKind::Group | CueKind::Stop))
+            .collect();
+
+        for member in &members {
+            self.start_cue(member, now_ms);
+        }
+
+        let timed = members
+            .iter()
+            .any(|member| self.state_of(&member.id).is_active());
+        let runtime = self.runtime.entry(group.id.clone()).or_default();
+        runtime.started_at_ms = Some(now_ms);
+        runtime.duration_secs = None;
+        runtime.ends_at_ms = None;
+        runtime.state = if timed {
+            CueState::Playing
+        } else {
+            CueState::Done
+        };
+        self.last_event = format!("Nhóm: {} ({} cue)", group.name, members.len());
+    }
+
+    /// Fade every other active audio cue out over this cue's crossfade time.
+    fn fade_out_other_audio(&mut self, keep_id: &str, now_ms: u32) {
+        let duration_ms = self
+            .show
+            .find_cue(keep_id)
+            .map(|cue| secs_to_ms(cue.params.crossfade_sec))
+            .unwrap_or(0);
+        let ids: Vec<String> = self
+            .runtime
+            .iter()
+            .filter(|(id, runtime)| id.as_str() != keep_id && runtime.state.is_active())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            let is_audio = self
+                .show
+                .find_cue(&id)
+                .map(|cue| matches!(cue.kind, CueKind::Audio | CueKind::Fade))
+                .unwrap_or(false);
+            if !is_audio {
+                continue;
+            }
+            if let Some(runtime) = self.runtime.get_mut(&id) {
+                runtime.state = CueState::Finishing;
+                runtime.ends_at_ms = Some(now_ms.saturating_add(duration_ms));
             }
         }
     }
@@ -875,6 +1211,53 @@ mod tests {
     }
 
     #[test]
+    fn deck_pages_and_pads_can_be_managed() {
+        let mut engine = Engine::new(Show::new("Deck"));
+        let act_id = engine.add_act("Act");
+        let cue = Cue::audio("Nhạc mở màn", "media/open.mp3").with_duration(3.0);
+        let cue_id = cue.id.clone();
+        let cue_color = cue.color.clone();
+        engine.add_cue(&act_id, cue, None).unwrap();
+
+        let page_id = engine.add_deck_page("Trang phụ");
+        let pad_id = engine
+            .set_pad(&page_id, None, "", Some(&cue_id))
+            .expect("page exists");
+
+        let page = engine
+            .snapshot(0)
+            .deck_pages
+            .into_iter()
+            .find(|page| page.id == page_id)
+            .unwrap();
+        assert_eq!(page.pads.len(), 1);
+        assert_eq!(page.pads[0].label, "Nhạc mở màn");
+        assert_eq!(page.pads[0].cue_name, "Nhạc mở màn");
+        assert_eq!(page.pads[0].color, cue_color);
+
+        // Updating keeps the pad id and can rename it.
+        assert_eq!(
+            engine.set_pad(&page_id, Some(&pad_id), "Mở màn", Some(&cue_id)),
+            Some(pad_id.clone())
+        );
+        let page = engine
+            .snapshot(0)
+            .deck_pages
+            .into_iter()
+            .find(|page| page.id == page_id)
+            .unwrap();
+        assert_eq!(page.pads[0].label, "Mở màn");
+
+        assert!(engine.delete_pad(&pad_id));
+        assert!(!engine.delete_pad(&pad_id));
+        assert!(engine.delete_deck_page(&page_id));
+
+        // The last page always stays.
+        let last_page = engine.snapshot(0).deck_pages[0].id.clone();
+        assert!(!engine.delete_deck_page(&last_page));
+    }
+
+    #[test]
     fn adding_and_deleting_cues_keeps_the_cursor_valid() {
         let (show, first, second) = two_cues();
         let mut engine = Engine::new(show);
@@ -972,5 +1355,82 @@ mod tests {
             restored.outputs.screens[0].display_id.as_deref(),
             Some("MONITOR\\TEST")
         );
+    }
+
+    #[test]
+    fn group_starts_all_members_and_finishes_with_the_longest() {
+        let music = Cue::audio("Music", "music.mp3").with_duration(4.0);
+        let lyrics = Cue::text("Lyrics", "line").with_duration(1.0);
+        let group = Cue::group("Opening", vec![music.id.clone(), lyrics.id.clone()]);
+        let group_id = group.id.clone();
+        let music_id = music.id.clone();
+        let lyrics_id = lyrics.id.clone();
+        let mut engine = Engine::new(show_with(vec![group, music, lyrics]));
+
+        engine.go(0);
+
+        assert_eq!(engine.state_of(&group_id), CueState::Playing);
+        assert_eq!(engine.state_of(&music_id), CueState::Playing);
+        assert_eq!(engine.state_of(&lyrics_id), CueState::Playing);
+
+        engine.tick(1_000);
+        // The group follows the music, which is still running.
+        assert_eq!(engine.state_of(&group_id), CueState::Playing);
+        engine.tick(4_000);
+        assert_eq!(engine.state_of(&group_id), CueState::Done);
+    }
+
+    #[test]
+    fn crossfade_keeps_the_old_audio_alive_until_it_fades() {
+        let first = Cue::audio("One", "one.mp3").with_duration(10.0);
+        let second = Cue::audio("Two", "two.mp3")
+            .with_duration(5.0)
+            .with_crossfade(2.0);
+        let first_id = first.id.clone();
+        let second_id = second.id.clone();
+        let mut engine = Engine::new(show_with(vec![first, second]));
+
+        engine.go(0);
+        engine.go(1_000);
+
+        assert_eq!(engine.state_of(&first_id), CueState::Finishing);
+        assert_eq!(engine.state_of(&second_id), CueState::Playing);
+        assert!(engine.playing_ids().contains(&first_id));
+
+        engine.tick(2_999);
+        assert_eq!(engine.state_of(&first_id), CueState::Finishing);
+        engine.tick(3_000);
+        assert_eq!(engine.state_of(&first_id), CueState::Done);
+    }
+
+    #[test]
+    fn ducking_and_lower_third_are_visible_in_the_snapshot() {
+        let voice = Cue::audio("MC", "mic.wav")
+            .with_duration(3.0)
+            .with_ducking(0.25);
+        let title = Cue::text("Lower third", "Host name").with_lower_third();
+        let engine = Engine::new(show_with(vec![voice, title]));
+        let snapshot = engine.snapshot(0);
+
+        assert!(snapshot.acts[0].cues[0].duck_others);
+        assert_eq!(snapshot.acts[0].cues[0].duck_level, 0.25);
+        assert!(snapshot.acts[0].cues[1].lower_third);
+    }
+
+    #[test]
+    fn lyrics_highlight_advances_with_time() {
+        let cue = Cue::text("Song", "line one\nline two\nline three").with_duration(9.0);
+        let cue_id = cue.id.clone();
+        let mut engine = Engine::new(show_with(vec![cue]));
+        engine.go(0);
+
+        let first = engine.snapshot(0);
+        let lyric = &first.acts[0].cues[0];
+        assert_eq!(lyric.lyrics.len(), 3);
+        assert_eq!(lyric.lyric_index, 0);
+        assert_eq!(engine.state_of(&cue_id), CueState::Playing);
+
+        let second = engine.snapshot(6_000);
+        assert_eq!(second.acts[0].cues[0].lyric_index, 2);
     }
 }

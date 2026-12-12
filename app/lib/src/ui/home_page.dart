@@ -5,6 +5,7 @@ import '../media/video_thumbnails.dart';
 import '../state/engine_controller.dart';
 import '../state/output_window_manager.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'cue_list_panel.dart';
 import 'deck_panel.dart';
 import 'inspector_panel.dart';
@@ -79,7 +80,7 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(error),
-          backgroundColor: const Color(0xFF7F1D1D),
+          backgroundColor: ActDeckTheme.errorSurface,
         ),
       );
     }
@@ -123,58 +124,66 @@ class _HomePageState extends State<HomePage> {
                         onToggleOutput: _toggleOutput,
                         onSelectDisplay: _selectDisplay,
                       ),
-                      if (_controller.error != null)
-                        _ErrorBanner(
-                          message: _controller.error!,
-                          onClose: _controller.clearError,
-                        ),
+                      AnimatedSize(
+                        duration: ActDeckTheme.medium,
+                        curve: ActDeckTheme.curve,
+                        child: _controller.error == null
+                            ? const SizedBox(width: double.infinity)
+                            : _ErrorBanner(
+                                message: _controller.error!,
+                                onClose: _controller.clearError,
+                              ),
+                      ),
                       Expanded(
                         child: snapshot == null
                             ? const _BootScreen()
-                            : LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final showLibrary =
-                                      !_controller.showMode &&
-                                      constraints.maxWidth >= 1120;
-                                  final showRight = constraints.maxWidth >= 880;
-                                  final showInspector =
-                                      showRight && !_controller.showMode;
-                                  return Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      if (showLibrary)
-                                        SizedBox(
-                                          width: 252,
-                                          child: LibraryPanel(
-                                            controller: _controller,
+                            : Entrance(
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final showLibrary =
+                                        !_controller.showMode &&
+                                        constraints.maxWidth >= 1120;
+                                    final showRight =
+                                        constraints.maxWidth >= 900;
+                                    final showInspector =
+                                        showRight && !_controller.showMode;
+                                    return Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (showLibrary)
+                                          SizedBox(
+                                            width: 250,
+                                            child: LibraryPanel(
+                                              controller: _controller,
+                                            ),
                                           ),
-                                        ),
-                                      Expanded(child: _center()),
-                                      if (showRight)
-                                        SizedBox(
-                                          width: 326,
-                                          child: Column(
-                                            children: [
-                                              SizedBox(
-                                                height: 214,
-                                                child: PreviewPanel(
-                                                  controller: _controller,
-                                                  thumbnails: _thumbnails,
-                                                ),
-                                              ),
-                                              if (showInspector)
-                                                Expanded(
-                                                  child: InspectorPanel(
+                                        Expanded(child: _center()),
+                                        if (showRight)
+                                          SizedBox(
+                                            width: 332,
+                                            child: Column(
+                                              children: [
+                                                SizedBox(
+                                                  height: 218,
+                                                  child: PreviewPanel(
                                                     controller: _controller,
+                                                    thumbnails: _thumbnails,
                                                   ),
                                                 ),
-                                            ],
+                                                if (showInspector)
+                                                  Expanded(
+                                                    child: InspectorPanel(
+                                                      controller: _controller,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                    ],
-                                  );
-                                },
+                                      ],
+                                    );
+                                  },
+                                ),
                               ),
                       ),
                       TransportBar(controller: _controller),
@@ -200,56 +209,102 @@ class _HomePageState extends State<HomePage> {
           right: BorderSide(color: ActDeckTheme.border),
         ),
       ),
-      child: Column(
+      child: Stack(
         children: [
-          Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: ActDeckTheme.border)),
-            ),
-            child: Row(
-              children: [
-                _TabButton(
-                  label: 'CUE LIST',
-                  icon: Icons.format_list_numbered_rounded,
-                  selected: _tab == 0,
-                  onTap: () => setState(() => _tab = 0),
-                ),
-                const SizedBox(width: 6),
-                _TabButton(
-                  label: 'DECK',
-                  icon: Icons.grid_view_rounded,
-                  selected: _tab == 1,
-                  onTap: () => setState(() => _tab = 1),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Kiểm tra trước show (F9)',
-                  onPressed: () => showPreflightDialog(context, _controller),
-                  icon: const Icon(Icons.fact_check_outlined, size: 17),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 30,
-                    minHeight: 30,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '$cueCount cue · ${snapshot?.acts.length ?? 0} act',
-                  style: const TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _DotGridPainter()),
             ),
           ),
-          Expanded(
-            child: _tab == 0
-                ? CueListPanel(controller: _controller)
-                : DeckPanel(controller: _controller),
+          Column(
+            children: [
+              Container(
+                height: 52,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: const BoxDecoration(
+                  color: ActDeckTheme.panel,
+                  border: Border(
+                    bottom: BorderSide(color: ActDeckTheme.border),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _TabButton(
+                      label: 'CUE LIST',
+                      icon: Icons.format_list_numbered_rounded,
+                      selected: _tab == 0,
+                      onTap: () => setState(() => _tab = 0),
+                    ),
+                    const SizedBox(width: 4),
+                    _TabButton(
+                      label: 'DECK',
+                      icon: Icons.grid_view_rounded,
+                      selected: _tab == 1,
+                      onTap: () => setState(() => _tab = 1),
+                    ),
+                    const Spacer(),
+                    PressScale(
+                      onTap: () => showPreflightDialog(context, _controller),
+                      scale: 0.94,
+                      child: Tooltip(
+                        message: 'Kiểm tra trước show (F9)',
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: ActDeckTheme.surface,
+                            borderRadius: BorderRadius.circular(
+                              ActDeckTheme.radiusSm,
+                            ),
+                            border: Border.all(color: ActDeckTheme.border),
+                          ),
+                          child: const Icon(
+                            Icons.fact_check_outlined,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '$cueCount cue · ${snapshot?.acts.length ?? 0} act',
+                      style: const TextStyle(
+                        color: ActDeckTheme.faint,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: ActDeckTheme.medium,
+                  switchInCurve: ActDeckTheme.curve,
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) {
+                    final slide = Tween<Offset>(
+                      begin: const Offset(0.015, 0),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: slide, child: child),
+                    );
+                  },
+                  child: _tab == 0
+                      ? CueListPanel(
+                          key: const ValueKey('cues'),
+                          controller: _controller,
+                        )
+                      : DeckPanel(
+                          key: const ValueKey('deck'),
+                          controller: _controller,
+                        ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -337,34 +392,39 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(7),
+    return PressScale(
       onTap: onTap,
+      scale: 0.97,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        duration: ActDeckTheme.medium,
+        curve: ActDeckTheme.curve,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? ActDeckTheme.surfaceHigh : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          color: selected ? ActDeckTheme.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(ActDeckTheme.radiusSm),
           border: Border.all(
-            color: selected ? ActDeckTheme.border : Colors.transparent,
+            color: selected
+                ? ActDeckTheme.accent.withValues(alpha: 0.35)
+                : Colors.transparent,
           ),
         ),
         child: Row(
           children: [
             Icon(
               icon,
-              size: 15,
-              color: selected ? ActDeckTheme.accent : ActDeckTheme.muted,
+              size: 14,
+              color: selected ? ActDeckTheme.accentBright : ActDeckTheme.faint,
             ),
-            const SizedBox(width: 7),
+            const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
-                color: selected ? ActDeckTheme.text : ActDeckTheme.muted,
-                fontSize: 10.5,
+                color: selected
+                    ? ActDeckTheme.accentBright
+                    : ActDeckTheme.muted,
+                fontSize: 10,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
+                letterSpacing: 0.9,
               ),
             ),
           ],
@@ -384,28 +444,33 @@ class _ErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: const Color(0xFF3F1212),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+      color: ActDeckTheme.errorSurface,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
           const Icon(
             Icons.error_outline_rounded,
             color: ActDeckTheme.red,
-            size: 17,
+            size: 16,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(color: Color(0xFFFECACA), fontSize: 12),
+              style: const TextStyle(color: Color(0xFFFFC9C9), fontSize: 11.5),
             ),
           ),
-          IconButton(
-            onPressed: onClose,
-            icon: const Icon(Icons.close_rounded, size: 16),
-            color: const Color(0xFFFECACA),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          PressScale(
+            onTap: onClose,
+            scale: 0.9,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(
+                Icons.close_rounded,
+                size: 15,
+                color: Color(0xFFFFC9C9),
+              ),
+            ),
           ),
         ],
       ),
@@ -418,25 +483,63 @@ class _BootScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: ActDeckTheme.accent,
+    return Center(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 600),
+        curve: ActDeckTheme.curve,
+        builder: (context, value, child) => Opacity(
+          opacity: value,
+          child: Transform.scale(scale: 0.94 + value * 0.06, child: child),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: ActDeckTheme.accent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.graphic_eq_rounded,
+                color: ActDeckTheme.onAccent,
+                size: 26,
+              ),
             ),
-          ),
-          SizedBox(height: 18),
-          Text(
-            'Đang khởi động Rust core…',
-            style: TextStyle(color: ActDeckTheme.muted, fontSize: 12),
-          ),
-        ],
+            const SizedBox(height: 20),
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Đang khởi động ActDeck…',
+              style: TextStyle(color: ActDeckTheme.muted, fontSize: 11.5),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _DotGridPainter extends CustomPainter {
+  const _DotGridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.016);
+    const step = 26.0;
+    for (var x = step / 2; x < size.width; x += step) {
+      for (var y = step / 2; y < size.height; y += step) {
+        canvas.drawCircle(Offset(x, y), 1, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

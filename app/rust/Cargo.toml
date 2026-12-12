@@ -17,6 +17,7 @@ actdeck-media = { path = "../../crates/actdeck-media" }
 actdeck-remote = { path = "../../crates/actdeck-remote" }
 actdeck-storage = { path = "../../crates/actdeck-storage" }
 flutter_rust_bridge = "=2.13.0"
+genpdf = "0.2"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

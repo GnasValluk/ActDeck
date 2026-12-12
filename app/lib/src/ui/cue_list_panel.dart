@@ -5,6 +5,7 @@ import '../rust/api.dart' as rust;
 
 import '../state/engine_controller.dart';
 import '../theme.dart';
+import 'common.dart';
 import 'drop_targeting.dart';
 import 'edit_dialogs.dart';
 import 'format.dart';
@@ -53,7 +54,7 @@ class _CueListPanelState extends State<CueListPanel> {
       child: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 26),
             children: [
               for (
                 var actIndex = 0;
@@ -69,25 +70,17 @@ class _CueListPanelState extends State<CueListPanel> {
                       _dragging && _hoverActId == snapshot.acts[actIndex].id,
                 ),
               if (!controller.showMode) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
                     onPressed: _addAct,
-                    icon: const Icon(Icons.add_rounded, size: 16),
+                    icon: const Icon(Icons.add_rounded, size: 15),
                     label: const Text('Thêm act'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ActDeckTheme.text,
-                      side: const BorderSide(color: ActDeckTheme.border),
-                      textStyle: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               _CueHint(dragging: _dragging),
             ],
           ),
@@ -183,37 +176,49 @@ class _ActSection extends StatelessWidget {
       children: [
         Padding(
           padding: EdgeInsets.only(
-            top: actIndex == 0 ? 0 : 16,
+            top: actIndex == 0 ? 0 : 18,
             bottom: 8,
             left: 2,
           ),
           child: Row(
             children: [
-              Container(
+              AnimatedContainer(
+                duration: ActDeckTheme.medium,
                 width: 24,
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: ActDeckTheme.surfaceHigh,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: ActDeckTheme.border),
+                  color: highlighted
+                      ? ActDeckTheme.accent
+                      : ActDeckTheme.accentSoft,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(
+                    color: ActDeckTheme.accent.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: Text(
                   '${actIndex + 1}',
-                  style: const TextStyle(
-                    color: ActDeckTheme.accent,
-                    fontSize: 11,
+                  style: TextStyle(
+                    color: highlighted
+                        ? ActDeckTheme.onAccent
+                        : ActDeckTheme.accentBright,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               const SizedBox(width: 9),
-              Text(
-                act.name,
-                style: const TextStyle(
-                  color: ActDeckTheme.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  act.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: ActDeckTheme.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
+                  ),
                 ),
               ),
               if ((act.estimatedMinutes) > 0) ...[
@@ -221,8 +226,8 @@ class _ActSection extends StatelessWidget {
                 Text(
                   '~${act.estimatedMinutes} phút',
                   style: const TextStyle(
-                    color: ActDeckTheme.muted,
-                    fontSize: 10,
+                    color: ActDeckTheme.faint,
+                    fontSize: 9.5,
                   ),
                 ),
               ],
@@ -235,19 +240,23 @@ class _ActSection extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
                     style: const TextStyle(
-                      color: ActDeckTheme.muted,
-                      fontSize: 10,
+                      color: ActDeckTheme.faint,
+                      fontSize: 9.5,
                       fontStyle: FontStyle.italic,
                     ),
                   ),
                 ),
               if (!controller.showMode) ...[
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 _ActMenu(
                   onAddMedia: () =>
                       addMediaToAct(context, controller, actId: act.id),
                   onAddCue: (kind) =>
                       addSpecialCue(context, controller, kind, actId: act.id),
+                  onAddGroup: () =>
+                      addGroupCue(context, controller, actId: act.id),
+                  onImportCsv: () =>
+                      importCsvCues(context, controller, actId: act.id),
                   onRename: () => _renameAct(context),
                   onDelete: () => _deleteAct(context),
                 ),
@@ -255,15 +264,15 @@ class _ActSection extends StatelessWidget {
             ],
           ),
         ),
-        Container(
+        AnimatedContainer(
+          duration: ActDeckTheme.medium,
+          curve: ActDeckTheme.curve,
           decoration: BoxDecoration(
-            color: highlighted
-                ? ActDeckTheme.accent.withValues(alpha: 0.07)
-                : ActDeckTheme.panel,
-            borderRadius: BorderRadius.circular(10),
+            color: highlighted ? ActDeckTheme.accentSoft : ActDeckTheme.surface,
+            borderRadius: BorderRadius.circular(ActDeckTheme.radius),
             border: Border.all(
               color: highlighted
-                  ? ActDeckTheme.accent.withValues(alpha: 0.65)
+                  ? ActDeckTheme.accent.withValues(alpha: 0.7)
                   : ActDeckTheme.border,
               width: highlighted ? 1.4 : 1,
             ),
@@ -321,12 +330,16 @@ class _ActMenu extends StatelessWidget {
   const _ActMenu({
     required this.onAddMedia,
     required this.onAddCue,
+    required this.onAddGroup,
+    required this.onImportCsv,
     required this.onRename,
     required this.onDelete,
   });
 
   final VoidCallback onAddMedia;
   final ValueChanged<String> onAddCue;
+  final VoidCallback onAddGroup;
+  final VoidCallback onImportCsv;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
@@ -347,6 +360,10 @@ class _ActMenu extends StatelessWidget {
           case 'note':
           case 'stop':
             onAddCue(value);
+          case 'group':
+            onAddGroup();
+          case 'csv':
+            onImportCsv();
           case 'rename':
             onRename();
           case 'delete':
@@ -375,6 +392,14 @@ class _ActMenu extends StatelessWidget {
           value: 'stop',
           child: Text('Thêm cue dừng', style: TextStyle(fontSize: 12.5)),
         ),
+        PopupMenuItem(
+          value: 'group',
+          child: Text('Thêm nhóm cue…', style: TextStyle(fontSize: 12.5)),
+        ),
+        PopupMenuItem(
+          value: 'csv',
+          child: Text('Import CSV…', style: TextStyle(fontSize: 12.5)),
+        ),
         PopupMenuDivider(),
         PopupMenuItem(
           value: 'rename',
@@ -396,20 +421,20 @@ class _DropRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: ActDeckTheme.accent.withValues(alpha: 0.08),
+      color: ActDeckTheme.accentSoft,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
       child: const Row(
         children: [
           Icon(
             Icons.move_to_inbox_rounded,
             size: 15,
-            color: ActDeckTheme.accent,
+            color: ActDeckTheme.accentBright,
           ),
           SizedBox(width: 8),
           Text(
             'Thả để thêm vào cuối act này',
             style: TextStyle(
-              color: ActDeckTheme.accent,
+              color: ActDeckTheme.accentBright,
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
             ),
@@ -433,40 +458,61 @@ class _EmptyAct extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: enabled ? onAdd : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              highlighted
-                  ? Icons.move_to_inbox_rounded
-                  : Icons.playlist_add_rounded,
-              size: 17,
-              color: highlighted ? ActDeckTheme.accent : ActDeckTheme.muted,
+    return HoverBuilder(
+      builder: (context, hovered) => Material(
+        color: hovered && enabled
+            ? Colors.white.withValues(alpha: 0.02)
+            : Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onAdd : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+            child: Row(
+              children: [
+                Icon(
+                  highlighted
+                      ? Icons.move_to_inbox_rounded
+                      : Icons.playlist_add_rounded,
+                  size: 17,
+                  color: highlighted
+                      ? ActDeckTheme.accentBright
+                      : ActDeckTheme.faint,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    enabled
+                        ? (highlighted
+                              ? 'Thả để thêm cue vào act này'
+                              : 'Kéo thả media vào đây hoặc bấm để thêm cue')
+                        : 'Chưa có cue',
+                    style: TextStyle(
+                      color: highlighted
+                          ? ActDeckTheme.accentBright
+                          : ActDeckTheme.faint,
+                      fontSize: 11,
+                      fontWeight: highlighted
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                if (enabled && !highlighted)
+                  const Icon(
+                    Icons.add_rounded,
+                    size: 15,
+                    color: ActDeckTheme.faint,
+                  ),
+              ],
             ),
-            const SizedBox(width: 9),
-            Text(
-              enabled
-                  ? (highlighted
-                        ? 'Thả để thêm cue vào act này'
-                        : 'Kéo thả media vào đây hoặc bấm để thêm cue')
-                  : 'Chưa có cue',
-              style: TextStyle(
-                color: highlighted ? ActDeckTheme.accent : ActDeckTheme.muted,
-                fontSize: 11.5,
-                fontWeight: highlighted ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _CueRow extends StatelessWidget {
+class _CueRow extends StatefulWidget {
   const _CueRow({
     required this.controller,
     required this.cue,
@@ -480,7 +526,15 @@ class _CueRow extends StatelessWidget {
   final bool isLast;
 
   @override
+  State<_CueRow> createState() => _CueRowState();
+}
+
+class _CueRowState extends State<_CueRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final cue = widget.cue;
     final color = ActDeckTheme.parse(cue.color);
     final state = cue.state;
     final isNext = cue.isNext;
@@ -493,162 +547,224 @@ class _CueRow extends StatelessWidget {
     final progress = duration <= 0 ? 0.0 : (elapsed / duration).clamp(0.0, 1.0);
 
     final background = isPlaying
-        ? color.withValues(alpha: 0.13)
+        ? color.withValues(alpha: 0.09)
         : isNext
-        ? ActDeckTheme.surfaceHigh.withValues(alpha: 0.55)
+        ? ActDeckTheme.accent.withValues(alpha: 0.055)
+        : _hovered
+        ? Colors.white.withValues(alpha: 0.028)
         : Colors.transparent;
 
-    return InkWell(
-      onTap: () => controller.selectCue(cue.id),
-      onDoubleTap: () => controller.triggerCue(cue.id),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        decoration: BoxDecoration(
-          color: background,
-          border: Border(
-            bottom: isLast
-                ? BorderSide.none
-                : const BorderSide(color: ActDeckTheme.border, width: 0.6),
-            left: BorderSide(
-              color: isNext || isPlaying ? color : Colors.transparent,
-              width: 3,
-            ),
-          ),
-        ),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    child: Text(
-                      index.toString().padLeft(2, '0'),
-                      style: TextStyle(
-                        color: isPlaying ? color : ActDeckTheme.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onDoubleTap: () => widget.controller.triggerCue(cue.id),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => widget.controller.selectCue(cue.id),
+            hoverColor: Colors.transparent,
+            splashColor: color.withValues(alpha: 0.06),
+            child: AnimatedContainer(
+              duration: ActDeckTheme.fast,
+              curve: ActDeckTheme.curve,
+              decoration: BoxDecoration(
+                color: background,
+                border: Border(
+                  bottom: widget.isLast
+                      ? BorderSide.none
+                      : const BorderSide(
+                          color: ActDeckTheme.border,
+                          width: 0.7,
+                        ),
+                  left: BorderSide(
+                    color: isPlaying
+                        ? color
+                        : (isNext ? ActDeckTheme.accent : Colors.transparent),
+                    width: 3,
                   ),
-                  _KindIcon(kind: cue.kind, color: color),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                cue.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: isDone
-                                      ? ActDeckTheme.muted
-                                      : ActDeckTheme.text,
-                                  fontSize: 13,
-                                  fontWeight: isNext || isPlaying
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                ),
-                              ),
+                        SizedBox(
+                          width: 24,
+                          child: Text(
+                            widget.index.toString().padLeft(2, '0'),
+                            style: TextStyle(
+                              color: isPlaying
+                                  ? color
+                                  : (isNext
+                                        ? ActDeckTheme.accent
+                                        : ActDeckTheme.faint),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
-                            if (isNext) ...[
-                              const SizedBox(width: 8),
-                              _Pill(
-                                label: 'TIẾP THEO',
-                                color: ActDeckTheme.accent,
-                              ),
-                            ],
-                            if (cue.hotkey != null) ...[
-                              const SizedBox(width: 8),
-                              _KeyCap(label: cue.hotkey!),
-                            ],
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Text(
-                              cue.kindLabel,
-                              style: TextStyle(
-                                color: color,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              formatDuration(duration),
-                              style: const TextStyle(
-                                color: ActDeckTheme.muted,
-                                fontSize: 10,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            if (cue.media != null) ...[
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  mediaName(cue.media),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: ActDeckTheme.muted,
-                                    fontSize: 10,
+                        _KindIcon(kind: cue.kind, color: color),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      cue.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isDone
+                                            ? ActDeckTheme.faint
+                                            : ActDeckTheme.text,
+                                        fontSize: 12.5,
+                                        fontWeight: isNext || isPlaying
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (isNext) ...[
+                                    const SizedBox(width: 8),
+                                    const StatusPill(
+                                      label: 'TIẾP THEO',
+                                      color: ActDeckTheme.accent,
+                                      dense: true,
+                                    ),
+                                  ],
+                                  if (cue.hotkey != null) ...[
+                                    const SizedBox(width: 8),
+                                    KeyCap(cue.hotkey!, accent: isNext),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Text(
+                                    cue.kindLabel,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const _MetaDot(),
+                                  Text(
+                                    formatDuration(duration),
+                                    style: const TextStyle(
+                                      color: ActDeckTheme.faint,
+                                      fontSize: 9.5,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  if (cue.media != null) ...[
+                                    const _MetaDot(),
+                                    Flexible(
+                                      child: Text(
+                                        mediaName(cue.media),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: ActDeckTheme.faint,
+                                          fontSize: 9.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ],
-                          ],
+                          ),
                         ),
+                        const SizedBox(width: 10),
+                        if (isPlaying || isPaused)
+                          StatusPill(
+                            label: isPlaying
+                                ? 'ĐANG CHẠY ${formatDuration(remaining)}'
+                                : 'TẠM DỪNG',
+                            color: isPlaying ? color : ActDeckTheme.yellow,
+                            pulse: isPlaying,
+                            dense: true,
+                          )
+                        else if (isNext)
+                          const StatusPill(
+                            label: 'SẴN SÀNG',
+                            color: ActDeckTheme.accent,
+                            dense: true,
+                          )
+                        else if (isDone)
+                          const StatusPill(
+                            label: 'XONG',
+                            color: ActDeckTheme.faint,
+                            dense: true,
+                          )
+                        else
+                          HoverBuilder(
+                            builder: (context, hoveredPlay) => PressScale(
+                              onTap: () => widget.controller.triggerCue(cue.id),
+                              scale: 0.9,
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: hoveredPlay
+                                      ? color.withValues(alpha: 0.16)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 18,
+                                  color: hoveredPlay
+                                      ? color
+                                      : ActDeckTheme.faint,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
                   if (isPlaying || isPaused)
-                    _StateChip(
-                      label: isPlaying
-                          ? 'ĐANG CHẠY ${formatDuration(remaining)}'
-                          : 'TẠM DỪNG',
-                      color: isPlaying ? color : ActDeckTheme.yellow,
-                      pulse: isPlaying,
-                    )
-                  else if (isNext)
-                    const _StateChip(
-                      label: 'SẴN SÀNG',
-                      color: ActDeckTheme.accent,
-                    )
-                  else if (isDone)
-                    const _StateChip(label: 'XONG', color: ActDeckTheme.muted)
-                  else
-                    IconButton(
-                      tooltip: 'Chạy cue này',
-                      onPressed: () => controller.triggerCue(cue.id),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      color: ActDeckTheme.muted,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 30,
-                        minHeight: 30,
-                      ),
+                    SmoothProgress(
+                      value: progress,
+                      color: color,
+                      height: 2,
+                      background: color.withValues(alpha: 0.1),
                     ),
                 ],
               ),
             ),
-            if (isPlaying)
-              LinearProgressIndicator(
-                value: progress,
-                minHeight: 2,
-                backgroundColor: color.withValues(alpha: 0.1),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-              ),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _MetaDot extends StatelessWidget {
+  const _MetaDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 7),
+      child: Text(
+        '·',
+        style: TextStyle(color: ActDeckTheme.faint, fontSize: 9.5),
       ),
     );
   }
@@ -667,120 +783,21 @@ class _KindIcon extends StatelessWidget {
       'image' => Icons.image_outlined,
       'text' => Icons.notes_rounded,
       'wait' => Icons.hourglass_empty_rounded,
-      'fade' => Icons.gradient_rounded,
+      'fade' => Icons.opacity_rounded,
       'stop' => Icons.stop_circle_outlined,
       'note' => Icons.sticky_note_2_outlined,
       'group' => Icons.layers_outlined,
       _ => Icons.audiotrack_rounded,
     };
     return Container(
-      width: 28,
-      height: 28,
+      width: 30,
+      height: 30,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(7),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.16)),
       ),
       child: Icon(icon, size: 15, color: color),
-    );
-  }
-}
-
-class _StateChip extends StatelessWidget {
-  const _StateChip({
-    required this.label,
-    required this.color,
-    this.pulse = false,
-  });
-
-  final String label;
-  final Color color;
-  final bool pulse;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (pulse) ...[
-            Container(
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.5,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 8,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
-        ),
-      ),
-    );
-  }
-}
-
-class _KeyCap extends StatelessWidget {
-  const _KeyCap({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: ActDeckTheme.background,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: ActDeckTheme.border),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: ActDeckTheme.muted,
-          fontSize: 8,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 }
@@ -795,11 +812,12 @@ class _CueHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             dragging ? Icons.move_to_inbox_rounded : Icons.keyboard_rounded,
             size: 13,
-            color: dragging ? ActDeckTheme.accent : ActDeckTheme.muted,
+            color: dragging ? ActDeckTheme.accent : ActDeckTheme.faint,
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -810,8 +828,9 @@ class _CueHint extends StatelessWidget {
                         '← → = chọn cue · Esc = PANIC · F1–F8 = pad · '
                         'F9 = kiểm tra · Ctrl+S = lưu',
               style: TextStyle(
-                color: dragging ? ActDeckTheme.accent : ActDeckTheme.muted,
-                fontSize: 10,
+                color: dragging ? ActDeckTheme.accent : ActDeckTheme.faint,
+                fontSize: 9.5,
+                height: 1.4,
                 fontWeight: dragging ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
@@ -836,8 +855,8 @@ class _DropOverlay extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: ActDeckTheme.background.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(12),
+        color: ActDeckTheme.background.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(ActDeckTheme.radiusLg),
         border: Border.all(
           color: ActDeckTheme.accent.withValues(alpha: 0.8),
           width: 1.6,
@@ -845,28 +864,37 @@ class _DropOverlay extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
         decoration: BoxDecoration(
           color: ActDeckTheme.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(ActDeckTheme.radius),
           border: Border.all(color: ActDeckTheme.border),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 24,
+              color: Color(0x77000000),
+              blurRadius: 28,
               spreadRadius: 2,
+              offset: Offset(0, 10),
             ),
           ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.move_to_inbox_rounded,
-              color: ActDeckTheme.accent,
-              size: 26,
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: ActDeckTheme.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.move_to_inbox_rounded,
+                color: ActDeckTheme.accentBright,
+                size: 22,
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Text(
               'Thả để thêm cue vào $target',
               style: const TextStyle(
@@ -875,10 +903,10 @@ class _DropOverlay extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             const Text(
               'Audio, video, ảnh, chữ · thư mục sẽ được quét media bên trong',
-              style: TextStyle(color: ActDeckTheme.muted, fontSize: 10.5),
+              style: TextStyle(color: ActDeckTheme.faint, fontSize: 10.5),
             ),
           ],
         ),

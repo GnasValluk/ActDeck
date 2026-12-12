@@ -25,6 +25,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ActView dco_decode_act_view(dynamic raw);
 
   @protected
+  AudioTestView dco_decode_audio_test_view(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -110,6 +113,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ActView sse_decode_act_view(SseDeserializer deserializer);
+
+  @protected
+  AudioTestView sse_decode_audio_test_view(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -201,6 +207,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_act_view(ActView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_audio_test_view(AudioTestView self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
