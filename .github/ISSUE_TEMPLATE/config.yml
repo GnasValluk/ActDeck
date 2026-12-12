@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Báo lỗ hổng bảo mật
+    url: https://github.com/GnasValluk/ActDeck/security/advisories/new
+    about: Gửi riêng cho maintainer, không mở issue công khai.
+  - name: Câu hỏi sử dụng
+    url: https://github.com/GnasValluk/ActDeck/blob/main/README.md
+    about: Xem README và tài liệu trước khi mở issue.

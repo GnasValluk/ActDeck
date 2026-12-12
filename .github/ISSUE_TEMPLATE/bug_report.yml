@@ -1,0 +1,75 @@
+name: Báo lỗi
+description: Báo một lỗi có thể tái hiện trong ActDeck
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi! Vui lòng **không** dùng mẫu này cho lỗ hổng bảo
+        mật — xem [SECURITY.md](https://github.com/GnasValluk/ActDeck/blob/main/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản ActDeck
+      description: Tên file Setup hoặc phiên bản trong app.
+      placeholder: 0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Hệ điều hành
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Bước tái hiện
+      description: Càng cụ thể càng tốt.
+      placeholder: |
+        1. Mở show ...
+        2. Bấm GO ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Hành vi mong đợi
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Hành vi thực tế
+      description: Kèm ảnh chụp màn hình hoặc video nếu có.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log / thông báo lỗi
+      description: Chạy `actdeck.exe` từ terminal để lấy log Rust nếu có.
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Thông tin thêm
+      description: Thiết bị âm thanh, màn hình, kích thước show, media liên quan...
+    validations:
+      required: false

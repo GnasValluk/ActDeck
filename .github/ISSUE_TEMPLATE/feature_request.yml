@@ -1,0 +1,57 @@
+name: Đề xuất tính năng
+description: Đề xuất cải tiến hoặc tính năng mới cho ActDeck
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã góp ý! Mô tả càng rõ bối cảnh sân khấu càng dễ cân nhắc.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề / nhu cầu
+      description: Bạn đang gặp khó khăn gì khi chạy show hoặc soạn show?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Đề xuất
+      description: Bạn muốn ActDeck làm gì?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Cách làm hiện tại / giải pháp thay thế
+      description: Bạn đang xử lý bằng QLab, vMix, soundboard khác hay thao tác thủ công?
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực
+      options:
+        - Cue list / chạy show
+        - Deck pad
+        - Audio
+        - Video / output
+        - Remote điện thoại
+        - Import / export
+        - Giao diện
+        - Khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Thông tin thêm
+      description: Ảnh mockup, ví dụ show, hoặc ghi chú khác.
+    validations:
+      required: false
