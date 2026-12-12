@@ -18,7 +18,8 @@ Mọi thay đổi đáng chú ý của ActDeck được ghi ở đây. Định d
 
 ## [0.1.0] - 2026-12-12
 
-Bản beta đầu tiên, phát hành cho Windows x64.
+Bản beta đầu tiên, phát hành cho Windows x64. Mã nguồn tại tag này theo MIT; repo
+chuyển sang Apache-2.0 ngay sau bản phát hành.
 
 ### Thêm
 
