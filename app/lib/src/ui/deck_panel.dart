@@ -109,41 +109,50 @@ class _DeckPanelState extends State<DeckPanel> {
             children: [
               const SectionLabel('SOUNDBOARD'),
               const SizedBox(width: 16),
-              for (var index = 0; index < pages.length; index++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: _PageChip(
-                    label: pages[index].name,
-                    selected: index == pageIndex,
-                    onTap: () => setState(() => _pageIndex = index),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var index = 0; index < pages.length; index++)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _PageChip(
+                            label: pages[index].name,
+                            selected: index == pageIndex,
+                            onTap: () => setState(() => _pageIndex = index),
+                          ),
+                        ),
+                      if (_editing)
+                        PopupMenuButton<String>(
+                          tooltip: 'Trang hiện tại',
+                          color: ActDeckTheme.surfaceHigh,
+                          icon: const Icon(
+                            Icons.more_horiz_rounded,
+                            size: 17,
+                            color: ActDeckTheme.muted,
+                          ),
+                          onSelected: (value) {
+                            if (value == 'rename') _renamePage(page);
+                            if (value == 'delete') _deletePage(page);
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'rename',
+                              child: Text('Đổi tên trang'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              enabled: pages.length > 1,
+                              child: const Text('Xóa trang'),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
                 ),
-              if (_editing)
-                PopupMenuButton<String>(
-                  tooltip: 'Trang hiện tại',
-                  color: ActDeckTheme.surfaceHigh,
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    size: 17,
-                    color: ActDeckTheme.muted,
-                  ),
-                  onSelected: (value) {
-                    if (value == 'rename') _renamePage(page);
-                    if (value == 'delete') _deletePage(page);
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'rename',
-                      child: Text('Đổi tên trang'),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      enabled: pages.length > 1,
-                      child: const Text('Xóa trang'),
-                    ),
-                  ],
-                ),
-              const Spacer(),
+              ),
+              const SizedBox(width: 6),
               IconButton(
                 onPressed: _addPage,
                 tooltip: 'Thêm trang',
