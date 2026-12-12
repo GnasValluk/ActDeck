@@ -1,5 +1,9 @@
 # ActDeck
 
+[![CI](https://github.com/GnasValluk/ActDeck/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/GnasValluk/ActDeck/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/GnasValluk/ActDeck?style=flat-square)](https://github.com/GnasValluk/ActDeck/releases)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
+
 **Soundboard + cue list + màn hình trình chiếu cho văn nghệ và concert.**
 
 ActDeck giúp bạn kéo nhạc/hình/video vào, xếp thành kịch bản, bấm **GO** là chạy —
@@ -56,7 +60,8 @@ Yêu cầu: Flutter 3.41+, Rust 1.85+, Visual Studio Build Tools (Windows).
 
 > **Windows:** Flutter cần quyền tạo symlink cho plugin. Bật **Developer Mode**
 > (Settings → System → For developers) hoặc dùng terminal có quyền Administrator.
-> Nếu không bật được, xem cách tạo junction thủ công trong [`Agent.md`](Agent.md).
+> Nếu không bật được, xem mục xử lý sự cố trong
+> [`CONTRIBUTING.md`](CONTRIBUTING.md#windows-symlink).
 
 ```powershell
 # Rust core
@@ -71,7 +76,7 @@ flutter build windows --debug
 ```
 
 Bản phát hành (Setup.exe Windows, ZIP portable, macOS .app) được tạo tự động khi
-push tag `v*` nếu GitHub Actions còn quota; xem
+push tag `v*`; repo public nên Actions chạy miễn phí. Xem
 [`docs/RELEASE.md`](docs/RELEASE.md) để build/phát hành thủ công.
 
 ### Tải v0.1.0

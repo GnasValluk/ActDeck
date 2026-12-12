@@ -6,6 +6,12 @@ Mọi thay đổi đáng chú ý của ActDeck được ghi ở đây. Định d
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Chuyển giấy phép sang Apache-2.0.
+- Repo chuyển sang public; CI chạy xanh trên GitHub Actions.
+- Thêm `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue/PR template.
+
 ### Sửa
 
 - Hàng chọn trang deck tự cuộn ngang thay vì tràn header khi có nhiều trang.
@@ -37,7 +43,8 @@ Bản beta đầu tiên, phát hành cho Windows x64.
 - Video trong cửa sổ output giải mã software trên Windows.
 - macOS chưa ký/notarize; bản macOS chưa có trong release 0.1.0.
 - Windows SmartScreen có thể cảnh báo vì chưa đăng ký chứng chỉ/reputation.
-- GitHub Actions đang bị chặn billing nên release 0.1.0 được đóng gói thủ công.
+- GitHub Actions miễn phí từ khi repo chuyển public; release 0.1.0 được đóng gói
+  thủ công trước thời điểm đó, các tag sau tự động qua workflow.
 
 [Chưa phát hành]: https://github.com/GnasValluk/ActDeck/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/GnasValluk/ActDeck/releases/tag/v0.1.0

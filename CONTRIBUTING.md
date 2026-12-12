@@ -131,6 +131,27 @@ cd ..
 - Không commit `plan.md`, `Agent.md`, file nháp, `target/`, `build/` hay media
   tạo ra khi thử nghiệm (đã có trong `.gitignore`).
 
+## Xử lý sự cố
+
+### Windows symlink
+
+Nếu `flutter pub get` hoặc build báo không tạo được symlink cho plugin:
+
+1. Bật **Developer Mode**: Settings → System → For developers → **Developer Mode**.
+2. Hoặc mở terminal bằng quyền Administrator rồi chạy lại.
+3. Hoặc tạo junction thủ công. Các liên kết cần có nằm trong
+   `app\windows\flutter\ephemeral\.plugin_symlinks`, mỗi liên kết trỏ tới thư mục
+   package tương ứng trong pub cache
+   (`%LOCALAPPDATA%\Pub\Cache\hosted\pub.dev\<package>-<version>`):
+
+   ```bat
+   mklink /J .plugin_symlinks\media_kit_video "%LOCALAPPDATA%\Pub\Cache\hosted\pub.dev\media_kit_video-1.x.y\windows"
+   ```
+
+   Tên và đường dẫn con tuỳ plugin; xem thông báo lỗi để biết cặp nguồn/đích.
+
+Nếu vẫn lỗi, xoá `app\windows\flutter\ephemeral` rồi chạy `flutter pub get` lại.
+
 ## Báo lỗi / đề xuất
 
 Mở issue kèm:
