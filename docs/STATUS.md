@@ -79,7 +79,9 @@ Cập nhật: v0.1.0 beta (graphite + amber-orange, không gradient).
 
 ## Đang làm / mốc kế tiếp
 
-- [ ] Push tag `v0.1.0` và xác nhận workflow release tạo đủ Setup.exe + ZIP
+- [x] Push tag `v0.1.0`, đóng gói và phát hành Setup.exe + ZIP Windows thủ công
+- [ ] Bật billing/spending limit cho GitHub Actions để CI và release tự chạy lại;
+      khi đó tag tiếp theo sẽ tự tạo thêm bản macOS
 - [ ] Ký/notarize bản macOS và đăng ký SmartScreen khi có chứng chỉ (sau beta)
 
 ## Hạn chế đã biết
@@ -95,8 +97,9 @@ Cập nhật: v0.1.0 beta (graphite + amber-orange, không gradient).
   cộng buffer thiết bị, không đo bằng micro ngoài.
 - Wizard tạo show quét cả thư mục trong một isolate; nút dừng chỉ dừng phần
   import, thao tác quét thư mục rất lớn vẫn chạy tới khi xong.
-- Workflow release chưa chạy trên tag thật; bản macOS chưa ký/notarize nên
-  người dùng phải mở bằng chuột phải → Open ở lần đầu.
+- Workflow release chưa chạy được trên GitHub vì tài khoản đang bị chặn
+  billing/spending limit; bản v0.1.0 được build và phát hành thủ công từ máy dev.
+  Bản macOS chưa ký/notarize nên người dùng phải mở bằng chuột phải → Open.
 - Windows SmartScreen có thể cảnh báo bản beta chưa có chứng chỉ/reputation.
 - Đổi tên show chỉ đổi tên hiển thị, không đổi tên thư mục package.
 - Run-sheet PDF dùng font hệ thống (Arial/DejaVu/Liberation); máy không có font
@@ -110,7 +113,9 @@ Cập nhật: v0.1.0 beta (graphite + amber-orange, không gradient).
 - [x] Build Windows Debug thành công
 - [x] Kiểm tra cục bộ SmartScreen/VC++ runtime/font trên máy dev; chưa có máy
       Windows sạch để chạy thử độc lập (chấp nhận cho beta)
-- [x] Workflow release sẵn sàng; chạy thật bằng tag `v0.1.0` (macOS không ký)
+- [x] Workflow release sẵn sàng; tag `v0.1.0` được đóng gói/phát hành thủ công
+      vì GitHub Actions đang bị chặn bởi billing/spending limit
+- [ ] Bật lại GitHub Actions billing để CI và release tự chạy trên các tag sau
 - [x] Chốt hardening remote: chỉ LAN, HTTP + token, cảnh báo trong UI
 - [x] Bổ sung UI gán deck pad và bật trigger/auto-follow
 - [x] Preflight phát thử audio và đo độ trễ ước tính

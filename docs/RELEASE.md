@@ -29,6 +29,10 @@ máy đích không cần cài Rust/Flutter.
 > SmartScreen có thể cảnh báo bản beta vì chưa đăng ký chứng chỉ/reputation.
 > Người dùng chọn **More info → Run anyway** sau khi xác nhận nguồn tải.
 
+> Nếu tài khoản GitHub bị chặn Actions billing, workflow sẽ không chạy và phải
+> đóng gói/phát hành thủ công như mô tả bên dưới. Tag `v0.1.0` đã được phát hành
+> theo cách này.
+
 ## Build gói cài Windows trên máy
 
 ```powershell

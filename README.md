@@ -71,11 +71,14 @@ flutter build windows --debug
 ```
 
 Bản phát hành (Setup.exe Windows, ZIP portable, macOS .app) được tạo tự động khi
-push tag `v*`; xem [`docs/RELEASE.md`](docs/RELEASE.md) để build thủ công.
+push tag `v*` nếu GitHub Actions còn quota; xem
+[`docs/RELEASE.md`](docs/RELEASE.md) để build/phát hành thủ công.
 
 ### Tải v0.1.0
 
-Vào tab **Releases** của repo và tải:
+Bản v0.1.0 đã phát hành tại
+[github.com/GnasValluk/ActDeck/releases/tag/v0.1.0](https://github.com/GnasValluk/ActDeck/releases/tag/v0.1.0).
+Tải:
 
 - `ActDeck-Setup-0.1.0-x64.exe` — bản cài đặt cho Windows (khuyên dùng)
 - `ActDeck-Windows-x64-0.1.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
