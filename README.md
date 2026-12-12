@@ -105,11 +105,16 @@ crates/
 docs/                kiến trúc, trạng thái, protocol
 ```
 
-## Ghi chú cho contributor
+## Cộng đồng
 
-Đọc [`Agent.md`](Agent.md) trước khi sửa code. File kế hoạch (`plan.md`) và các file
-nháp là **local-only**, không commit (đã nằm trong `.gitignore`).
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — dựng môi trường, quy ước code, checklist
+  trước khi gửi PR
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — quy tắc ứng xử
+- [`SECURITY.md`](SECURITY.md) — báo lỗ hổng riêng tư
+- [`CHANGELOG.md`](CHANGELOG.md) — thay đổi theo phiên bản
+
+Kế hoạch phát triển và ghi chú nội bộ là file local-only, không có trong repo.
 
 ## Giấy phép
 
-MIT — xem [`LICENSE`](LICENSE).
+Apache License 2.0 — xem [`LICENSE`](LICENSE).
