@@ -82,8 +82,10 @@ Tải:
 
 - `ActDeck-Setup-0.1.0-x64.exe` — bản cài đặt cho Windows (khuyên dùng)
 - `ActDeck-Windows-x64-0.1.0.zip` — bản portable, giải nén và chạy `actdeck.exe`
-- `ActDeck-macOS-0.1.0.zip` — bản macOS chưa ký/notarize; lần đầu mở bằng
-  chuột phải → **Open**
+- `SHA256SUMS-0.1.0.txt` — mã kiểm tra tải xuống
+
+Bản macOS chưa có trong release này vì GitHub Actions đang bị chặn billing;
+workflow đã sẵn sàng để tạo thêm `.app` (chưa ký/notarize) ở tag sau.
 
 Windows SmartScreen có thể cảnh báo vì bản beta chưa đăng ký chứng chỉ; chọn
 **More info → Run anyway** sau khi đã kiểm tra nguồn tải.
